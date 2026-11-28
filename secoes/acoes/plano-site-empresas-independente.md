@@ -2,7 +2,7 @@
 
 **Status:** guardado para realizar em algum momento futuro. Não executar sem pedido do usuário.
 **Data:** 2026-10-21.
-**Prompt para colar no outro chat:** `docs/replicar-site-empresas.md`, Caminho B.
+**Prompt para colar no outro chat:** `secoes/acoes/replicar-site-empresas.md`, Caminho B.
 **Onde roda:** em um **repositório novo**, com o Claude Code aberto numa pasta ligada a ele, e não aqui. Este plano serve de roteiro e checklist para aquele chat.
 
 O mapeamento abaixo foi feito lendo o código deste repositório em 2026-10-21. Se a plataforma mudar até lá, refazer a Etapa 0.
@@ -190,5 +190,5 @@ Cada etapa é testada localmente e o resultado é relatado ao usuário antes de 
 ## Checklist do usuário antes de começar
 1. Criar o repositório novo no GitHub.
 2. Abrir o Claude Code numa pasta ligada a ele.
-3. Colar o prompt do Caminho B (`docs/replicar-site-empresas.md`).
+3. Colar o prompt do Caminho B (`secoes/acoes/replicar-site-empresas.md`).
 4. Ter à mão o texto do `SEC_USER_AGENT` ("Nome e-mail") para cadastrar como secret quando for pedido. Nunca colar no chat.

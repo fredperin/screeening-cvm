@@ -1,5 +1,5 @@
 """
-Fundos imobiliários de tijolo (plano em docs/plano-fiis.md): visão geral do mercado, planilhão e página de cada fundo.
+Fundos imobiliários de tijolo (plano em secoes/fiis/plano-fiis.md): visão geral do mercado, planilhão e página de cada fundo.
 
 Universo: FII com cota negociada na bolsa, informe mensal recente, imóveis físicos (terrenos e imóveis prontos, em construção
 ou para venda) somando pelo menos metade do ativo, imóvel pronto para renda no informe trimestral e negócio na B3 no último mês.

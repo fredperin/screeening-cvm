@@ -191,4 +191,4 @@ Reajustes e revisões tarifárias (ANEEL, ARSESP), leilões de energia e de conc
 
 ## Prompt guardado pelo usuário
 
-_(nenhum por enquanto. O prompt que o usuário enviou em 2026-10-21 é de outro projeto — o site independente só com Empresas — e está guardado em `docs/replicar-site-empresas.md`, Caminho B.)_
+_(nenhum por enquanto. O prompt que o usuário enviou em 2026-10-21 é de outro projeto — o site independente só com Empresas — e está guardado em `secoes/acoes/replicar-site-empresas.md`, Caminho B.)_

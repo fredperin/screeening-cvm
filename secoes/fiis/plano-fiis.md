@@ -1,6 +1,6 @@
 # Plano — Fundos imobiliários (FII de tijolo)
 
-Decidido com o usuário em 2026-11-02. Implementar num chat novo, a partir deste documento e do protótipo em `docs/exemplos/`.
+Decidido com o usuário em 2026-11-02. Implementar num chat novo, a partir deste documento e do protótipo em `secoes/fiis/exemplos/`.
 
 > **Andamento (2026-11-02):** etapas 1, 2 e 3 implantadas em `pipeline/fiis.py` e no site (menu Fundos imobiliários: Visão geral e Planilhão;
 > página `#/on/fii/{ticker}`). Diferenças em relação ao plano original:
@@ -70,11 +70,11 @@ Contas conferidas no exemplo: o rendimento de set/26 da Yahoo (R$ 1,17) bate com
 - Fonte que falha mantém a versão anterior; o monitor vigia a defasagem e o validador ganha checagens de FII (patrimônio que salta sem emissão, rendimento fora do padrão).
 - Excel por fundo e da seção, como nas empresas.
 
-## Protótipo guardado (`docs/exemplos/`)
+## Protótipo guardado (`secoes/fiis/exemplos/`)
 
 - `fii_exemplo_dados.py` — monta o JSON do HGLG11 a partir dos zips da CVM, da lista do Fundos.NET e da Yahoo (CNPJ 11.728.688/0001-47, "Pátria Log FII").
 - `fii_HGLG11_exemplo.json` — o JSON gerado em 2026-11-02 (formato que a página espera).
-- `fii_pagina_prototipo.diff` — o código da página (`paginaFii`, abas, rota `#/on/fii/{ticker}`, item no menu) aplicado sobre `site/assets/app.js`. Para ver o exemplo de novo: `git apply docs/exemplos/fii_pagina_prototipo.diff` e copiar o JSON para `site/dados/fiis/HGLG11.json`.
+- `fii_pagina_prototipo.diff` — o código da página (`paginaFii`, abas, rota `#/on/fii/{ticker}`, item no menu) aplicado sobre `site/assets/app.js`. Para ver o exemplo de novo: `git apply secoes/fiis/exemplos/fii_pagina_prototipo.diff` e copiar o JSON para `site/dados/fiis/HGLG11.json`.
 
 ## Ordem de implantação
 

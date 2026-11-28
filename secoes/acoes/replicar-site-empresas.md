@@ -1,7 +1,7 @@
 # Replicar só as seções de Empresas (Brasil e Mundo) em outro site
 
 > **Decisão do usuário (2026-10-21): será feito apenas o Caminho B (cópia independente).** O Caminho A fica só como registro e não deve ser executado.
-> Plano completo: `docs/plano-site-empresas-independente.md`.
+> Plano completo: `secoes/acoes/plano-site-empresas-independente.md`.
 
 Há dois caminhos.
 
@@ -73,7 +73,7 @@ Me mostre o resultado antes de publicar.
 ## Caminho B — cópia independente (só se precisar de autonomia total)
 
 **Status:** prompt completo guardado pelo usuário em 2026-10-21 para realizar futuramente. Não executar sem pedido.
-Plano completo mapeado (arquivos, adaptações, etapas e riscos): `docs/plano-site-empresas-independente.md`.
+Plano completo mapeado (arquivos, adaptações, etapas e riscos): `secoes/acoes/plano-site-empresas-independente.md`.
 
 ### Antes de colar no outro chat
 1. Crie o repositório novo no GitHub e abra o Claude Code numa pasta ligada a ele.
