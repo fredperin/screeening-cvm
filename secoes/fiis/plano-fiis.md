@@ -14,6 +14,10 @@ Decidido com o usuário em 2026-11-02. Implementar num chat novo, a partir deste
 > - Gestora: a CVM só traz o administrador; o filtro do planilhão é por administrador.
 > - Etapa 4 (resumos dos relatórios gerenciais por IA) **adiada para o fim**, depois da publicação do site (pedido do usuário, 2026-11-02). Por ora a página fica só com os dados.
 
+> **Andamento (2026-11-28):** página do fundo reestruturada em 8 seções sem cartões (Informações, Resumo, Acompanhamento, Histórico,
+> Indicadores, Carteira, Demonstrativos, Documentos), em protótipo no ramo `fiis-pagina-fundo`. Pipeline passou a ler do trimestral da CVM a
+> receita de aluguel, o resultado e os contratos, e calcula cap rate implícito, R$/m² e alavancagem. Detalhes e pendências na skill `fiis`.
+
 ## Escopo
 
 - **Só FIIs de tijolo**: os que investem em imóveis físicos. Fundos de papel (CRI), fundos de fundos e outros ficam de fora.

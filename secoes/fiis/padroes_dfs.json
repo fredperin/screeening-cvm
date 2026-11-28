@@ -1,0 +1,186 @@
+{
+  "_sobre": "Padrões de leitura das demonstrações financeiras dos FIIs (pipeline/fiis_dfs.py). Cada layout liga os rótulos das linhas do PDF (sem acento, minúsculas; expressão regular, a primeira que casa vence) às linhas resumidas do site. Linhas em 'ignorar' são subtotais do próprio PDF. Mapeados com IA no chat a partir de um PDF de cada layout; ver .claude/skills/fiis/demonstrativos.md.",
+  "layouts": {
+    "propriedades_para_investimento": {
+      "descricao": "Modelo com 'Propriedades para investimento' na DRE, DFC pelo método direto e balanço em duas colunas (ativo | passivo) com % do PL. Visto em: HGLG11 (Credit Suisse Hedging-Griffo 2016-2024, Banco Genial 2024-2025).",
+      "identifica": [
+        "propriedades para investimento"
+      ],
+      "dre": {
+        "ignorar": [
+          "^composicao do resultado",
+          "^propriedades para investimento$",
+          "resultado liquido de propriedades",
+          "^ativos financeiros de natureza imobiliaria$",
+          "^outros ativos financeiros$",
+          "^outras despesas ?/ ?receitas$",
+          "^outras receitas ?/ ?despesas$",
+          "^despesas operacionais$"
+        ],
+        "total": "^(lucro|resultado|prejuizo) liquido",
+        "linhas": [
+          [
+            "^receitas? de alugue|^\\(-\\) pdd alugue|^reversao.*pdd",
+            "aluguel"
+          ],
+          [
+            "multas? contratu|^receitas? com multas|^\\(-\\) pdd (de )?multa",
+            "multas"
+          ],
+          [
+            "^\\(-\\) pdd reembolso|despesas? com imove|taxa de comercializa|atualizacao monetaria de caucao|condominio|iptu",
+            "desp_imoveis"
+          ],
+          [
+            "(lucro|resultado|prejuizo).* na venda de (propriedades|imove)",
+            "venda_imoveis"
+          ],
+          [
+            "correcao monetaria.*aquisicao|juros.*aquisicao|atualizacao.*obrigac|despesa financeira com obrigac",
+            "correcao"
+          ],
+          [
+            "valor justo das propriedades|valor justo de propriedades|ajuste de avaliacao.*propriedades",
+            "ajuste_vj"
+          ],
+          [
+            "spe\\b|sociedades? de proposito|equivalencia patrimonial",
+            "spe"
+          ],
+          [
+            "recebiveis imobiliarios|credito imobiliario|investimento imobiliario|fundos? de renda fixa|cotas de fundos de investimento|rendimento com cotas|dividendos|imposto de renda|provisao (de )?ir|compromissad|tesouro|titulos publicos|\\bfii\\b|\\bcri\\b|\\blci\\b|\\blft\\b",
+            "aplicacoes"
+          ],
+          [
+            "taxa de administracao",
+            "despesa:Taxa de administração"
+          ],
+          [
+            "taxa de (performance|desempenho)",
+            "despesa:Taxa de performance"
+          ],
+          [
+            "consultoria",
+            "despesa:Consultoria imobiliária, jurídica e contábil"
+          ],
+          [
+            "auditoria|custodia",
+            "despesa:Auditoria e custódia"
+          ],
+          [
+            "cetip|\\bb3\\b|fiscalizacao|\\bcvm\\b|emolumentos|cartorio",
+            "despesa:Taxas (B3, CVM, cartório)"
+          ],
+          [
+            "custo da oferta|outras despesas|outras receitas|despesas gerais|despesas diversas|outros",
+            "despesa:Outras despesas e receitas"
+          ]
+        ]
+      },
+      "bp": {
+        "ignorar": [
+          "^circulante$",
+          "^nao circulante$",
+          "^realizavel a longo prazo$",
+          "^aplicacoes financeiras de natureza",
+          "^investimentos?$",
+          "^propriedades para investimento$",
+          "^provisoes e contas a pagar$",
+          "^total do passivo"
+        ],
+        "ativo": [
+          [
+            "investimento imobiliario|- fii$|credito imobiliario|recebiveis imobiliarios|^lci\\b|^cri\\b",
+            "aplic_imob"
+          ],
+          [
+            "^disponibilidades|^caixa|^cotas de fundos de investimento$|renda fixa|titulos publicos|compromissadas|tesouro|\\blft\\b",
+            "caixa"
+          ],
+          [
+            "^imoveis (acabados|em construcao|para renda|para venda)|^terrenos?$|^benfeitorias",
+            "imoveis"
+          ],
+          [
+            "proposito especifico|especifico.*\\bspe\\b|^investimentos? em spe|^participac",
+            "spe"
+          ],
+          [
+            "^total do ativo",
+            "ativo_total"
+          ]
+        ],
+        "passivo": [
+          [
+            "securitizac",
+            "securitizacao"
+          ],
+          [
+            "por aquisicao de imove|custo de aquisicao a pagar",
+            "obrig_aquisicao"
+          ],
+          [
+            "^rendimentos a distribuir",
+            "rendimentos"
+          ],
+          [
+            "^patrimonio liquido",
+            "pl"
+          ]
+        ],
+        "passivo_totais": [
+          "^circulante$",
+          "^nao circulante$"
+        ]
+      },
+      "dfc": {
+        "linhas": [
+          [
+            "^caixa liquido .*atividades operacionais",
+            "fco"
+          ],
+          [
+            "^caixa liquido .*atividades de investimentos?",
+            "fcinv"
+          ],
+          [
+            "^caixa liquido .*atividades de financiamentos?",
+            "fcfin"
+          ],
+          [
+            "^recebimento de alugue",
+            "alugueis"
+          ],
+          [
+            "^aquisicao de (imove|propriedades)",
+            "compra_imoveis"
+          ],
+          [
+            "^(venda|alienacao) de (imove|propriedades)",
+            "venda_imoveis"
+          ],
+          [
+            "^rendimentos pagos|^distribuicao de rendimentos|^pagamento de rendimentos",
+            "rendimentos_pagos"
+          ],
+          [
+            "^integralizacao de (quotas|cotas)|^emissao de cotas|^captacao",
+            "emissao"
+          ],
+          [
+            "^variacao liquida|^(aumento|reducao|diminuicao).*caixa",
+            "variacao"
+          ],
+          [
+            "^caixa e equivalentes de caixa no inicio",
+            "caixa_inicio"
+          ],
+          [
+            "^caixa e equivalentes de caixa no (final|fim)",
+            "caixa_fim"
+          ]
+        ]
+      }
+    }
+  }
+}

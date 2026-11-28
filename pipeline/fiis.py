@@ -31,6 +31,7 @@ import sys
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pandas as pd
 import requests
@@ -44,11 +45,13 @@ DIR_XLSX = DIR_DOWNLOADS_SITE / "fiis"
 DIR_CACHE = DIR_INTERMEDIARIO / "fiis"
 DIR_COTAHIST = DIR_CACHE / "cotahist"
 ARQ_META = DIR_CACHE / "arquivos.json"
+ARQ_SETORES = Path(__file__).resolve().parents[1] / "secoes" / "fiis" / "setores.json"  # setor de análise (skill fiis)
 FUSO_BR = timezone(timedelta(hours=-3))
 CABECALHO = {"User-Agent": "Mozilla/5.0 (R.V. Mapp; dados abertos)"}
 
 URL_MENSAL = "https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_{ano}.zip"
 URL_TRIMESTRAL = "https://dados.cvm.gov.br/dados/FII/DOC/INF_TRIMESTRAL/DADOS/inf_trimestral_fii_{ano}.zip"
+URL_ANUAL = "https://dados.cvm.gov.br/dados/FII/DOC/INF_ANUAL/DADOS/inf_anual_fii_{ano}.zip"
 URL_FNET = ("https://fnet.bmfbovespa.com.br/fnet/publico/pesquisarGerenciadorDocumentosDados?d=0&s={inicio}&l={qtd}"
             "&o[0][dataEntrega]=desc&cnpjFundo={cnpj}")
 URL_DOC_FNET = "https://fnet.bmfbovespa.com.br/fnet/publico/exibirDocumento?id={id}"
@@ -59,9 +62,11 @@ MAX_AVISOS_EXECUCAO = 700   # primeira carga espalhada em algumas execuções (o
 DIR_DOCS = DIR_CACHE / "documentos"
 DOCS_INICIAIS = 300         # primeira carga: os 300 documentos mais recentes de cada fundo
 DOCS_DIARIOS = 40           # depois, só a primeira página (os mais recentes) a cada atualização
+MAX_PAGINAS_HISTORICO = 600  # carga dos documentos antigos (até 2016), espalhada em execuções: páginas de 100 por execução
+ARQ_DOCS_HISTORICO = DIR_DOCS / "_historico_completo.json"  # CNPJs cujo histórico de documentos já chegou a 2016 (ou ao primeiro)
 URL_COTAHIST = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_D{ddmmaaaa}.ZIP"
-INICIO_MENSAL = 2019        # histórico mensal (valor patrimonial, PL, cotistas) desde jan/2019
-ANOS_TRIMESTRAL = 3         # vacância e inadimplência dos últimos 3 anos
+INICIO_HISTORICO = 2016     # primeiro ano dos informes estruturados de FII na CVM (mensal, trimestral e anual)
+INICIO_MENSAL = INICIO_HISTORICO  # histórico mensal (valor patrimonial, PL, cotistas) e acontecimentos desde 2016
 PREGOES_LIQUIDEZ = 21       # liquidez = média do último mês de pregões
 MAX_DIAS_INFORME = 150      # fundo sem informe mensal há mais tempo fica de fora (encerrado ou inadimplente com a CVM)
 MIN_IMOVEIS_ATIVO = 0.5     # imóveis físicos ≥ 50% do ativo
@@ -131,15 +136,24 @@ def informes_cvm(meta):
         for k in mensal:
             mensal[k].append(_ler(z, f"inf_mensal_fii_{k}", ano))
     mensal = {k: _ultima_versao(pd.concat(v, ignore_index=True)) for k, v in mensal.items()}
-    tri = {"geral": [], "imovel": [], "imovel_renda_acabado_inquilino": []}
-    for ano in range(hoje.year - ANOS_TRIMESTRAL, hoje.year + 1):
+    tri = {"geral": [], "imovel": [], "imovel_renda_acabado_inquilino": [], "complemento": [], "resultado_contabil_financeiro": [],
+           "aquisicao_imovel": [], "alienacao_imovel": [], "aquisicao_terreno": [], "alienacao_terreno": [], "terreno": []}
+    for ano in range(INICIO_HISTORICO, hoje.year + 1):
         z = baixar_cvm(URL_TRIMESTRAL.format(ano=ano), f"inf_trimestral_fii_{ano}.zip", meta)
         if z is None:
             continue
         for k in tri:
             tri[k].append(_ler(z, f"inf_trimestral_fii_{k}", ano))
-    tri = {k: _ultima_versao(pd.concat(v, ignore_index=True), linhas_multiplas=k != "geral") for k, v in tri.items()}
-    return mensal, tri
+    tri = {k: _ultima_versao(pd.concat(v, ignore_index=True), linhas_multiplas=k not in ("geral", "complemento", "resultado_contabil_financeiro")) for k, v in tri.items()}
+    anual = {"complemento": [], "ativo_adquirido": [], "ativo_transacao": [], "ativo_valor_contabil": []}
+    for ano in range(INICIO_HISTORICO, hoje.year + 1):
+        z = baixar_cvm(URL_ANUAL.format(ano=ano), f"inf_anual_fii_{ano}.zip", meta)
+        if z is not None:
+            for k in anual:
+                anual[k].append(_ler(z, f"inf_anual_fii_{k}", ano))
+    anual = {k: _ultima_versao(pd.concat(v, ignore_index=True), linhas_multiplas=k != "complemento") if v else pd.DataFrame()
+             for k, v in anual.items()}
+    return mensal, tri, anual
 
 
 # ---------------- B3: arquivo diário de cotações (COTAHIST) ----------------
@@ -200,6 +214,7 @@ def negocios_por_ticker(dias):
             s["preco"], s["data_preco"] = x["fechamento"], data  # dias em ordem: fica o último fechamento
     for s in saida.values():
         s["liquidez"] = s.pop("volume") / len(dias)
+        s["negocios_dia"] = s["negocios"] / len(dias)
     return saida
 
 
@@ -243,6 +258,49 @@ def documentos_fnet(cnpj):
     docs = sorted(por_id.values(), key=lambda d: (d["data"] or "", d["id"]), reverse=True)
     arq.write_text(json.dumps(docs, ensure_ascii=False), encoding="utf-8")
     return docs
+
+
+def _pagina_fnet(cnpj_dig, inicio, qtd):
+    r = requests.get(URL_FNET.format(inicio=inicio, qtd=qtd, cnpj=cnpj_dig), headers={**CABECALHO, "X-Requested-With": "XMLHttpRequest"}, timeout=60)
+    r.raise_for_status()
+    return [{"id": x["id"], "data": _data_fnet(x.get("dataEntrega")), "referencia": _data_fnet(x.get("dataReferencia")),
+             "categoria": (x.get("categoriaDocumento") or "").strip(), "tipo": (x.get("tipoDocumento") or "").strip(),
+             "especie": (x.get("especieDocumento") or "").strip(),
+             "assunto": (x.get("assuntos") or "").strip() if isinstance(x.get("assuntos"), str) else "",
+             "status": (x.get("descricaoStatus") or "").strip()} for x in (r.json().get("data") or [])]
+
+
+def historico_documentos(universo, documentos, falhas):
+    """Carga única dos documentos antigos de cada fundo (até 2016 ou o primeiro documento), de 100 em 100 a partir do fim da cópia local,
+    com limite de páginas por execução (o restante fica para as próximas). Marca o CNPJ como completo ao chegar ao fim."""
+    try:
+        completos = set(json.loads(ARQ_DOCS_HISTORICO.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        completos = set()
+    paginas = 0
+    for cnpj, _ in universo:
+        dig = "".join(ch for ch in cnpj if ch.isdigit())
+        if dig in completos or paginas >= MAX_PAGINAS_HISTORICO:
+            continue
+        docs = documentos.get(cnpj) or []
+        inicio = max(len(docs) - DOCS_DIARIOS, 0)  # sobreposição: documentos novos empurram a lista
+        try:
+            while paginas < MAX_PAGINAS_HISTORICO:
+                pagina = _pagina_fnet(dig, inicio, 100)
+                paginas += 1
+                docs = docs + pagina
+                inicio += 100
+                if len(pagina) < 100 or min((d["data"] or "9999") for d in pagina) < f"{INICIO_HISTORICO}-01-01":
+                    completos.add(dig)
+                    break
+        except Exception as e:  # noqa: BLE001
+            falhas.append(sem_segredos(f"Fundos.NET (histórico) {cnpj}: {e!r}")[:200])
+        por_id = {d["id"]: d for d in docs}
+        documentos[cnpj] = sorted(por_id.values(), key=lambda d: (d["data"] or "", d["id"]), reverse=True)
+        (DIR_DOCS / f"{dig}.json").write_text(json.dumps(documentos[cnpj], ensure_ascii=False), encoding="utf-8")
+    ARQ_DOCS_HISTORICO.write_text(json.dumps(sorted(completos)), encoding="utf-8")
+    faltam = sum(1 for c, _ in universo if "".join(ch for ch in c if ch.isdigit()) not in completos)
+    print(f"Fundos.NET, documentos antigos: {paginas} página(s) nesta execução; {faltam} fundo(s) ainda sem o histórico completo")
 
 
 def _documentos_com_cache(cnpj):
@@ -416,10 +474,506 @@ def ntnb_5_anos():
     return {"taxa": p["taxa"], "vencimento": p["vencimento"], "titulo": p.get("titulo"), "data": curva.get("data")}
 
 
+# ---------------- setor de análise, renda, contratos e preço implícito ----------------
+def carregar_setores():
+    try:
+        return json.loads(ARQ_SETORES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def setor_de(ticker, segmento, cfg):
+    """Setor de análise: atribuição feita na análise (secoes/fiis/setores.json) ou o segmento da CVM pela tabela de correspondência."""
+    if ticker in (cfg.get("atribuicoes") or {}):
+        return cfg["atribuicoes"][ticker], "análise"
+    return (cfg.get("segmento_cvm") or {}).get(segmento or "", segmento or "Não informado"), "CVM"
+
+
+def renda_trimestral(res):
+    """Por trimestre (informe trimestral à CVM): receita de aluguel (contábil e pelo caixa), resultado do trimestre pelo caixa e
+    rendimentos declarados no trimestre. A CVM traz os rendimentos declarados acumulados no semestre: quando o resultado acumulado
+    é maior que o do trimestre (2º trimestre do semestre), o declarado no trimestre é o acumulado menos o do trimestre anterior."""
+    if res is None or res.empty:
+        return []
+    saida, decl_ant = [], None
+    for _, r in res.sort_values("Data_Referencia").iterrows():
+        v = lambda k: _num(pd.Series([r.get(k)])).iloc[0]  # noqa: E731
+        tri_res, acum, decl = v("Resultado_Trimestral_Liquido_Financeiro"), v("Resultado_Financeiro_Liquido_Acumulado"), v("Rendimentos_Declarados")
+        segundo = bool(pd.notna(acum) and pd.notna(tri_res) and abs(acum - tri_res) > max(abs(tri_res) * 0.01, 1))
+        decl_tri = decl - decl_ant if segundo and pd.notna(decl) and decl_ant is not None and pd.notna(decl_ant) else (None if segundo else decl)
+        decl_ant = None if segundo else decl
+        payout = v("Percentual_Resultado_Financeiro_Liquido_Declarado")
+        saida.append({"data": r["Data_Referencia"], "receita_aluguel": _r(v("Receita_Aluguel_Investimento_Contabil"), 0),
+                      "receita_aluguel_caixa": _r(v("Receita_Aluguel_Investimento_Financeiro"), 0),
+                      "resultado": _r(tri_res, 0), "distribuido": _r(decl_tri, 0),
+                      "despesas": _r(-v("Total_Receitas_Despesas_Contabil"), 0) if pd.notna(v("Total_Receitas_Despesas_Contabil")) else None,
+                      "reavaliacao": _r(v("Ajuste_Justo_Investimento_Contabil"), 0),
+                      "payout_semestre": _r(payout * 100, 1) if segundo and pd.notna(payout) else None})
+    return saida
+
+
+def _faixa(col):
+    k = col.split("_Faixa_")[-1]
+    if k == "Ate_3Meses":
+        return "até 3 meses"
+    if k == "Acima_36Meses":
+        return "acima de 36 meses"
+    if k == "Indeterminado":
+        return "prazo indeterminado"
+    a, b = k.replace("Meses", "").split("a")
+    return f"{a} a {b} meses"
+
+
+def contratos(cpl):
+    """Último informe trimestral: % da receita por prazo até o vencimento dos contratos e por indexador, e a descrição dos contratos."""
+    if cpl is None or cpl.empty:
+        return None
+    r = cpl.sort_values("Data_Referencia").iloc[-1]
+    pc = lambda c: _r(_num(pd.Series([r.get(c)])).iloc[0] * 100, 2)  # noqa: E731
+    venc = [[_faixa(c), pc(c)] for c in cpl.columns if c.startswith("Percentual_Vencimento_Receita_FII_Faixa_")]
+    idx = [[c.split("_")[-1].replace("IGPM", "IGP-M"), pc(c)] for c in cpl.columns if c.startswith("Percentual_Indexador_Receita_FII_")]
+    if not any(v for _, v in venc):
+        venc = []
+    return {"data": r["Data_Referencia"], "vencimentos": venc, "indexadores": [x for x in idx if x[1]],
+            "descricao": _texto(r.get("Caracteristicas_Contratuais"))}
+
+
+NAO_IMOBILIARIOS = ("Cotas de outros FIIs", "CRI / CRA", "LCI / LCA", "Caixa e renda fixa", "Aluguéis e vendas a receber")
+OUTROS_IMOVEIS = ("Imóveis em construção para renda", "Imóveis para venda", "Terrenos", "Outros direitos reais")
+MIN_PRONTOS_CAP = 0.75      # cap rate só faz sentido com ao menos 75% dos imóveis prontos para renda (fora SPEs e obras)
+CAP_FAIXA = (3, 25)         # cap rate implícito plausível (%); fora disso o número leva aviso
+M2_FAIXA = (200, 30000)     # preço implícito por m² plausível (R$)
+
+
+def precificacao(comp, preco, cotas, renda, area):
+    """Quanto o preço da cota paga pelos imóveis prontos para renda (cálculo do site, aproximado):
+    valor de mercado + passivo − ativos que não são imóveis (caixa, títulos, cotas de FII, recebíveis) − participação em SPEs −
+    outros imóveis (em construção, para venda, terrenos), pelo valor contábil. Cap rate = receita de aluguel contábil do último
+    trimestre × 4 ÷ esse valor (implícito) ou ÷ o valor dos imóveis prontos no informe mensal (laudo). A receita das SPEs não
+    aparece como aluguel, por isso as SPEs saem da conta."""
+    if not (preco and cotas and comp):
+        return None
+    a = dict(comp["ativo"])
+    vm = preco * cotas
+    nao_imob = sum(a.get(k, 0) for k in NAO_IMOBILIARIOS)
+    spe = a.get("Participação em sociedades (SPEs)", 0)
+    outros = sum(a.get(k, 0) for k in OUTROS_IMOVEIS)
+    laudo = a.get("Imóveis prontos para renda", 0)
+    passivo = comp["total_passivo"] or 0
+    implicito = vm + passivo - nao_imob - spe - outros
+    ult = renda[-1] if renda else {}
+    receita_anual = ult["receita_aluguel"] * 4 if ult.get("receita_aluguel") else None
+    ativo_total = sum(a.values())
+    divida = sum(v for k, v in comp["passivo"] if k in ("Obrigações por aquisição de imóveis", "Obrigações de securitização de recebíveis"))
+    ok = implicito > 0 and laudo > 0
+    cap_i = receita_anual / implicito * 100 if ok and receita_anual else None
+    m2_i = implicito / area if ok and area else None
+    # verificação: o número fica na página do fundo com o aviso, mas sai das medianas e do planilhão
+    alertas = []
+    total_imoveis = laudo + spe + outros
+    if total_imoveis and laudo / total_imoveis < MIN_PRONTOS_CAP:
+        alertas.append(f"Só {laudo / total_imoveis * 100:.0f}% dos imóveis estão prontos para renda (o resto está em obra, à venda, em terrenos "
+                       "ou em SPEs): o valor que sobra para os imóveis prontos fica pequeno e o cap rate perde sentido.")
+    if receita_anual is None or receita_anual <= 0:
+        alertas.append("Receita de aluguel do trimestre zerada ou negativa no informe trimestral (estorno, renegociação ou fundo sem renda).")
+    elif cap_i is not None and not (CAP_FAIXA[0] <= cap_i <= CAP_FAIXA[1]):
+        alertas.append(f"Cap rate implícito de {cap_i:.1f}% fora da faixa de {CAP_FAIXA[0]}% a {CAP_FAIXA[1]}%: receita do trimestre fora do comum "
+                       "ou composição do ativo que o cálculo não capta.")
+    alerta_m2 = m2_i is not None and not (M2_FAIXA[0] <= m2_i <= M2_FAIXA[1])
+    if alerta_m2:
+        alertas.append(f"Preço implícito de R$ {m2_i:,.0f} por m² fora da faixa de R$ {M2_FAIXA[0]} a R$ {M2_FAIXA[1]:,}: a área informada à CVM "
+                       "pode estar em outra unidade ou incompleta.".replace(",", "."))
+    cap_ok = not [a for a in alertas if not a.startswith("Preço implícito")]
+    return {"alertas": alertas, "cap_valido": cap_ok, "m2_valido": cap_ok and not alerta_m2,"data_composicao": comp["data"], "data_receita": ult.get("data"), "valor_mercado": _r(vm, 0), "passivo": _r(passivo, 0),
+            "nao_imobiliarios": _r(nao_imob, 0), "spe": _r(spe, 0), "outros_imoveis": _r(outros, 0),
+            "imoveis_implicito": _r(implicito, 0), "imoveis_laudo": _r(laudo, 0), "receita_anual": _r(receita_anual, 0),
+            "cap_implicito": _r(cap_i, 2),
+            "cap_laudo": _r(receita_anual / laudo * 100, 2) if ok and receita_anual else None,
+            "m2_implicito": _r(m2_i, 0), "m2_laudo": _r(laudo / area, 0) if ok and area else None,
+            "passivo_ativo": _r(passivo / ativo_total * 100, 2) if ativo_total else None,
+            "divida_ativo": _r(divida / ativo_total * 100, 2) if ativo_total else None, "divida": _r(divida, 0)}
+
+
+# ---------------- histórico: acontecimentos do fundo mês a mês ----------------
+def _sem_acento(t):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", str(t or "")) if not unicodedata.combining(c)).lower()
+
+
+def _norm(t):
+    return " ".join("".join(c if c.isalnum() else " " for c in _sem_acento(t)).split())
+
+
+PALAVRAS_GENERICAS = {"aquisicao", "alienacao", "venda", "hglg", "fracao", "galpao", "galpoes", "imovel", "imoveis", "condominio", "logistico",
+                      "logistica", "centro", "distribuicao", "parte", "parcela", "de", "do", "da", "dos", "das", "e"}
+
+
+def _chave_imovel(nome):
+    """Palavras que identificam o imóvel (sem prefixos e termos genéricos); a numeração conta ("06" = "G06" = "6"), para não ligar
+    galpões diferentes do mesmo condomínio."""
+    import re
+    chave = set()
+    for t in _norm(nome).split():
+        m = re.fullmatch(r"g?0*(\d+)", t)
+        if m:
+            chave.add("#" + m.group(1))
+        elif len(t) >= 3 and t not in PALAVRAS_GENERICAS:
+            chave.add(t)
+    return chave
+
+
+def _mesmo_imovel(a, b):
+    """Mesmo imóvel com nomes diferentes: mesmas palavras (uma contida na outra ou metade em comum) ou o mesmo nome sem espaços."""
+    k, o = _chave_imovel(a), _chave_imovel(b)
+    if not k or not o:
+        return False
+    if "".join(sorted(t for t in k if not t.startswith("#"))) and "".join(t for t in _norm(a).split() if t not in PALAVRAS_GENERICAS) ==             "".join(t for t in _norm(b).split() if t not in PALAVRAS_GENERICAS):
+        return True
+    num_k, num_o = {t for t in k if t.startswith("#")}, {t for t in o if t.startswith("#")}
+    if num_k and num_o and num_k != num_o:
+        return False
+    return k <= o or o <= k or len(k & o) / len(k | o) >= 0.5
+
+
+def _achar_aquisicao(nome, aquisicoes):
+    return next((v for v in aquisicoes.values() if _mesmo_imovel(nome, v[1])), None)
+
+
+def _mi(v):
+    v = _num(pd.Series([v])).iloc[0]
+    return None if pd.isna(v) else f"R$ {v / 1e6:,.1f} mi".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _pct(v, casas=1):
+    v = _num(pd.Series([v])).iloc[0]
+    return None if pd.isna(v) else f"{v * 100:.{casas}f}%".replace(".", ",")
+
+
+def _m2(v):
+    v = _num(pd.Series([v])).iloc[0]
+    return None if pd.isna(v) or v <= 0 else f"{v:,.0f} m²".replace(",", ".")
+
+
+def _tri_rot(data):
+    return f"{(int(data[5:7]) - 1) // 3 + 1}T{data[2:4]}"
+
+
+def _ev(mes, grupo, tipo, titulo, detalhe="", fonte="", data=None, doc=None, ref=None):
+    return {"mes": mes, "data": data, "grupo": grupo, "tipo": tipo, "titulo": titulo, "detalhe": detalhe, "fonte": fonte, "doc": doc, "ref": ref}
+
+
+DOC_EVENTOS = [  # (regex sobre "categoria tipo", grupo, tipo do acontecimento)
+    (r"^fato relevante", "Comunicação", "Fato relevante"),
+    (r"^assembleia.*\bago\b", "Gestão e governança", "Assembleia ordinária (AGO)"),
+    (r"^assembleia", "Gestão e governança", "Assembleia extraordinária (AGE)"),
+    (r"^regulamento|altera[cç][aã]o do regulamento", "Gestão e governança", "Alteração do regulamento"),
+    (r"emiss[aã]o de cotas", "Cotas", "Aprovação de emissão de cotas"),
+    (r"an[uú]ncio de in[ií]cio", "Cotas", "Início de oferta de cotas"),
+    (r"an[uú]ncio de encerramento", "Cotas", "Encerramento de oferta de cotas"),
+]
+
+
+def historico_fundo(cnpj, fundo, h, comp):
+    """Acontecimentos do fundo desde 2016, cada um no mês em que aconteceu ("mes"). Quando o acontecimento se liga a outro anterior
+    (encerramento de uma oferta, investimento do ano em um imóvel comprado antes), "ref" aponta o mês e o texto do acontecimento de origem.
+    Fontes: informes trimestral (aquisições e vendas de imóveis e terrenos), anual (investimentos do ano, transações com partes
+    relacionadas, gestor e política de remuneração) e mensal (cotas, amortizações, administrador, nome e segmento) da CVM, e os documentos
+    do Fundos.NET (fatos relevantes, assembleias, regulamento, emissões e ofertas)."""
+    import re
+    ev = []
+    F_TRI, F_ANUAL, F_MENSAL, F_FNET = "CVM — informe trimestral", "CVM — informe anual", "CVM — informe mensal", "Fundos.NET"
+
+    # imóveis e terrenos: aquisições (data = trimestre do informe) e vendas (data exata)
+    aquisicoes = {}
+    for chave, nome_tipo in (("aquisicao_imovel", "Aquisição de imóvel"), ("aquisicao_terreno", "Aquisição de terreno")):
+        d = h.get(chave)
+        if d is None or d.empty:
+            continue
+        for _, r in d.sort_values("Data_Referencia").iterrows():
+            nome = _texto(r.get("Nome_Imovel")) or _texto(r.get("Endereco")) or "sem nome"
+            k = _norm(nome)
+            if k in aquisicoes:  # o mesmo imóvel repetido em informes seguintes
+                continue
+            mes = r["Data_Referencia"][:7]
+            det = [x for x in (_texto(r.get("Endereco")) if nome != _texto(r.get("Endereco")) else None, _m2(r.get("Area")),
+                               f"{_pct(r.get('Percentual_Imovel_Total_Investido') or r.get('Percentual_Terreno_Total_Investido'))} do total investido"
+                               if _pct(r.get("Percentual_Imovel_Total_Investido") or r.get("Percentual_Terreno_Total_Investido")) else None) if x]
+            det.append(f"informada no trimestral do {_tri_rot(r['Data_Referencia'])} (a data exata está no fato relevante)")
+            aquisicoes[k] = (mes, nome)
+            ev.append(_ev(mes, "Imóveis", nome_tipo, nome, " · ".join(det), F_TRI))
+    vendas = set()
+    for chave, nome_tipo in (("alienacao_imovel", "Venda de imóvel"), ("alienacao_terreno", "Venda de terreno")):
+        d = h.get(chave)
+        if d is None or d.empty:
+            continue
+        for _, r in d.sort_values("Data_Referencia").iterrows():
+            nome = _texto(r.get("Nome_Imovel")) or _texto(r.get("Endereco")) or "sem nome"
+            data = _texto(r.get("Data_Alienacao"))
+            k = (_norm(nome), data)
+            if k in vendas:
+                continue
+            vendas.add(k)
+            mes = (data or r["Data_Referencia"])[:7]
+            pl = _pct(r.get("Percentual_Imovel_PL") or r.get("Percentual_Terreno_PL"))
+            det = [x for x in (_m2(r.get("Area")), f"{pl} do patrimônio" if pl else None, _texto(r.get("Outras_Caracteristicas_Relevantes"))) if x]
+            orig = _achar_aquisicao(nome, aquisicoes)
+            ref = {"mes": orig[0], "texto": f"aquisição informada no {_tri_rot(orig[0] + '-28')} ({orig[1]})"} if orig else None
+            ev.append(_ev(mes, "Imóveis", nome_tipo, nome, " · ".join(det), F_TRI, data=data, ref=ref))
+
+    # informe anual: investimentos do ano (valor e origem do dinheiro) e transações com partes relacionadas
+    d = h.get("ativo_adquirido")
+    if d is not None and not d.empty:
+        financeiro = re.compile(r"^\s*(cotas? de fii|cotas? de fundo|fii\b|cri\b|cra\b|lci\b|lca\b|cdb\b|lf\b|deb[eê]nture|t[ií]tulo|fundo)", re.I)
+        fin = d[d["Nome_Ativo"].fillna("").str.match(financeiro)]
+        for ano, x in fin.groupby(fin["Data_Referencia"].str[:4]):
+            total = _num(x["Montante_Investido"]).sum()
+            maiores = x.assign(v=_num(x["Montante_Investido"])).sort_values("v", ascending=False).head(5)
+            ev.append(_ev(f"{ano}-12", "Imóveis", "Aplicações financeiras no ano", f"{len(x)} aplicação(ões) em cotas de FII e títulos: {_mi(total)} em {ano}",
+                          "maiores: " + "; ".join(f"{_texto(r.Nome_Ativo)} ({_mi(r.v)})" for r in maiores.itertuples()), F_ANUAL))
+        d = d[~d.index.isin(fin.index)]
+        for _, r in d.iterrows():
+            ano = r["Data_Referencia"][:4]
+            nome = _texto(r.get("Nome_Ativo")) or "ativo sem nome"
+            valor = _mi(r.get("Montante_Investido"))
+            orig = _achar_aquisicao(nome, aquisicoes)
+            ref = {"mes": orig[0], "texto": f"aquisição informada no {_tri_rot(orig[0] + '-28')} ({orig[1]})"} if orig else None
+            det = " · ".join(x for x in (f"origem do dinheiro: {_texto(r.get('Origem_Recursos')).lower()}" if _texto(r.get("Origem_Recursos")) else None,
+                                         _texto(r.get("Objetivos"))) if x)
+            ev.append(_ev(f"{ano}-12", "Imóveis", "Investimento no ano", f"{nome}: {valor or 'valor não informado'} investidos em {ano}", det, F_ANUAL, ref=ref))
+    d = h.get("ativo_transacao")
+    if d is not None and not d.empty:
+        d = d.assign(mes=d["Data_Transacao"].fillna(d["Data_Referencia"]).str[:7], v=_num(d["Valor_Envolvido"]),
+                     nat=d["Natureza_Transacao"].fillna("").str.strip().str.lower(), atv=d["Ativo_Negociado"].fillna("ativo").str.strip())
+        for (mes, atv, nat), x in d.groupby(["mes", "atv", "nat"]):
+            contra = sorted({c for c in x["Contraparte"].dropna().str.strip() if c})
+            datas = sorted(x["Data_Transacao"].dropna())
+            det = " · ".join(y for y in (f"{len(x)} operação(ões) de {nat or 'natureza não informada'}" if len(x) > 1 else nat,
+                                         f"total {_mi(x['v'].sum())}" if x["v"].notna().any() else None,
+                                         f"contraparte: {', '.join(contra)[:160]}" if contra else None,
+                                         f"assembleia de {_texto(x['Data_Assembleia'].dropna().iloc[0])}" if x["Data_Assembleia"].notna().any() else None) if y)
+            ev.append(_ev(mes, "Gestão e governança", "Transação com parte relacionada", atv, det, F_ANUAL, data=datas[0] if len(datas) == 1 else None))
+
+    # informe mensal: cotas, amortizações
+    M = fundo["mensal"]
+    for i in range(1, len(M["datas"])):
+        a, b, mes = M["cotas"][i - 1], M["cotas"][i], M["datas"][i][:7]
+        if a and b and b != a:
+            dif = b - a
+            if dif > 0:
+                ev.append(_ev(mes, "Cotas", "Emissão de cotas", f"+{dif:,.0f} cotas".replace(",", "."),
+                              f"de {a:,.0f} para {b:,.0f} cotas ({dif / a * 100:+.1f}%)".replace(",", "X").replace(".", ",").replace("X", "."), F_MENSAL))
+            elif abs(dif) / a > 0.001:
+                ev.append(_ev(mes, "Cotas", "Redução do número de cotas", f"{dif:,.0f} cotas".replace(",", "."),
+                              f"de {a:,.0f} para {b:,.0f} cotas (resgate, grupamento ou correção do informe)".replace(",", "."), F_MENSAL))
+    for i, v in enumerate(M.get("amortizacao") or []):
+        if v and v > 0:
+            ev.append(_ev(M["datas"][i][:7], "Cotas", "Amortização de cotas", f"{v:.2f}% do valor da cota".replace(".", ","), "devolução de capital aos cotistas", F_MENSAL))
+
+    # informe mensal: troca de administrador, de nome e de segmento
+    g = h.get("geral_mensal")
+    if g is not None and not g.empty:
+        ant = None
+        for _, r in g.sort_values("Data_Referencia").iterrows():
+            atual = {"adm": "".join(ch for ch in str(r.get("CNPJ_Administrador") or "") if ch.isdigit()), "adm_nome": _texto(r.get("Nome_Administrador")),
+                     "nome": _texto(r.get("Nome_Fundo_Classe")), "seg": _texto(r.get("Segmento_Atuacao"))}
+            mes = r["Data_Referencia"][:7]
+            if ant:
+                if atual["adm"] and ant["adm"] and atual["adm"] != ant["adm"]:
+                    ev.append(_ev(mes, "Gestão e governança", "Troca de administrador", f"{ant['adm_nome']} → {atual['adm_nome']}", "", F_MENSAL))
+                limpa = lambda t: re.sub(r"\b(responsabilidade limitada|fii|fundo de investimento imobiliario)\b", "", _norm(t)).strip()  # noqa: E731
+                if atual["nome"] and ant["nome"] and limpa(atual["nome"]) != limpa(ant["nome"]):
+                    ev.append(_ev(mes, "Gestão e governança", "Mudança de nome", f"{ant['nome']} → {atual['nome']}", "", F_MENSAL))
+                if atual["seg"] and ant["seg"] and atual["seg"] != ant["seg"]:
+                    ev.append(_ev(mes, "Gestão e governança", "Mudança de segmento na CVM", f"{ant['seg']} → {atual['seg']}", "", F_MENSAL))
+            ant = {k: v or (ant or {}).get(k) for k, v in atual.items()}
+
+    # informe anual: troca de gestor e mudança da política de remuneração (taxas)
+    an = h.get("anual")
+    if an is not None and not an.empty:
+        ant = None
+        for _, r in an.sort_values("Data_Referencia").iterrows():
+            ano = r["Data_Referencia"][:4]
+            atual = {"gestor": "".join(ch for ch in str(r.get("CNPJ_Gestor") or "") if ch.isdigit()), "gestor_nome": _texto(r.get("Nome_Gestor")),
+                     "pol": _texto(r.get("Politica_Remuneracao"))}
+            if ant:
+                if atual["gestor"] and ant["gestor"] and atual["gestor"] != ant["gestor"]:
+                    ev.append(_ev(f"{ano}-12", "Gestão e governança", "Troca de gestor", f"{ant['gestor_nome']} → {atual['gestor_nome']}",
+                                  f"notada no informe anual de {ano} (a data exata está nos fatos relevantes e nas assembleias)", F_ANUAL,
+                                  ref={"mes": f"{ant['ano']}-12", "texto": f"gestor no informe anual de {ant['ano']}: {ant['gestor_nome']}"}))
+                if atual["pol"] and ant["pol"] and _norm(atual["pol"]) != _norm(ant["pol"]):
+                    ev.append(_ev(f"{ano}-12", "Gestão e governança", "Mudança da política de remuneração (taxas)",
+                                  "texto da política de remuneração mudou no informe anual", f"Antes ({ant['ano']}): {ant['pol'][:400]} · Depois ({ano}): {atual['pol'][:400]}",
+                                  F_ANUAL, ref={"mes": f"{ant['ano']}-12", "texto": f"política do informe anual de {ant['ano']}"}))
+            ant = {**{k: v or (ant or {}).get(k) for k, v in atual.items()}, "ano": ano}
+
+    # Fundos.NET: documentos que registram acontecimentos (só os ativos)
+    inicios = []
+    for doc in sorted(fundo.get("documentos") or [], key=lambda x: (x.get("data") or "", x["id"])):
+        if doc.get("status") and not re.match(r"ativo", doc["status"], re.I):
+            continue
+        texto = f"{doc.get('categoria', '')} {doc.get('tipo', '')}"
+        for padrao, grupo, tipo in DOC_EVENTOS:
+            if re.search(padrao, texto, re.I):
+                data = (doc.get("data") or "")[:10]
+                ref = None
+                if tipo == "Início de oferta de cotas":
+                    inicios.append(data)
+                elif tipo == "Encerramento de oferta de cotas" and inicios:
+                    ref = {"mes": inicios[-1][:7], "texto": f"oferta iniciada em {inicios[-1][8:10]}/{inicios[-1][5:7]}/{inicios[-1][:4]}"}
+                ev.append(_ev(data[:7], grupo, tipo, doc.get("tipo") or doc.get("categoria"), doc.get("assunto") or "", F_FNET, data=data, doc=doc["id"], ref=ref))
+                break
+
+    for e in ev:
+        if e["tipo"] == "Emissão de cotas" and not e["ref"]:
+            t = int(e["mes"][:4]) * 12 + int(e["mes"][5:7]) - 1 - 6  # até 6 meses antes da emissão
+            antes = [i for i in inicios if f"{t // 12}-{t % 12 + 1:02d}" <= i[:7] <= e["mes"]]
+            if antes:
+                e["ref"] = {"mes": antes[-1][:7], "texto": f"oferta iniciada em {antes[-1][8:10]}/{antes[-1][5:7]}/{antes[-1][:4]}"}
+
+    ordem = {"Imóveis": 0, "Cotas": 1, "Gestão e governança": 2, "Comunicação": 3}
+    ev = [e for e in ev if e["mes"] and e["mes"] >= f"{INICIO_HISTORICO}-01"]
+    ev.sort(key=lambda e: (e["mes"], ordem.get(e["grupo"], 9), e["data"] or ""), reverse=False)
+    return ev[::-1]
+
+
+def referencias_mercado():
+    """Séries mensais desde 2016 para comparar com os fundos, a partir de dados que o site já publica: CDI do mês (macro.json, CDI diário
+    anualizado → retorno composto de cada mês), IPCA do mês (macro.json) e taxa real do Tesouro IPCA+ com juros semestrais (NTN-B) mais
+    perto de 5 anos em cada fim de mês (site/dados/tesouro/*.json)."""
+    saida = {"cdi_mes": [], "ipca_mes": [], "ntnb5": []}
+    try:
+        m = json.loads((DIR_DADOS_SITE / "macro.json").read_text(encoding="utf-8"))["series"]
+        por_mes = {}
+        for d, v in zip(m["cdi"]["datas"], m["cdi"]["valores"]):
+            if v is not None and d >= f"{INICIO_HISTORICO}-01-01":
+                por_mes.setdefault(d[:7], []).append((1 + v / 100) ** (1 / 252))
+        saida["cdi_mes"] = [[k, round((float(pd.Series(f).prod()) - 1) * 100, 4)] for k, f in sorted(por_mes.items())]
+        saida["ipca_mes"] = [[d[:7], v] for d, v in zip(m["ipca"]["datas"], m["ipca"]["valores"]) if v is not None and d >= f"{INICIO_HISTORICO}-01-01"]
+    except (OSError, ValueError, KeyError) as e:
+        print("⚠️ fiis: CDI e IPCA indisponíveis para comparação:", e)
+    titulos = []
+    for arq in (DIR_DADOS_SITE / "tesouro").glob("tesouro-ipca-mais-com-juros-semestrais-*.json"):
+        try:
+            t = json.loads(arq.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        ult = {}
+        for d, v in zip(t.get("datas") or [], t.get("taxa_compra") or []):
+            if v is not None:
+                ult[d[:7]] = v  # último dia de cada mês
+        titulos.append((t["vencimento"], ult))
+    for mes in sorted({k for _, u in titulos for k in u if k >= f"{INICIO_HISTORICO}-01"}):
+        alvo = date(int(mes[:4]) + 5, int(mes[5:7]), 15).isoformat()
+        cands = [(abs((date.fromisoformat(venc) - date.fromisoformat(alvo)).days), u[mes]) for venc, u in titulos if mes in u]
+        if cands:
+            saida["ntnb5"].append([mes, min(cands)[1]])
+    return saida
+
+
+# ---------------- carteira: detalhe por imóvel ----------------
+UFS = {"AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR",
+       "SC", "SP", "SE", "TO"}
+ESTADOS = {"acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia": "BA", "ceara": "CE", "distrito federal": "DF",
+           "espirito santo": "ES", "goias": "GO", "maranhao": "MA", "mato grosso do sul": "MS", "mato grosso": "MT", "minas gerais": "MG",
+           "para": "PA", "paraiba": "PB", "parana": "PR", "pernambuco": "PE", "piaui": "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN",
+           "rio grande do sul": "RS", "rondonia": "RO", "roraima": "RR", "santa catarina": "SC", "sao paulo": "SP", "sergipe": "SE", "tocantins": "TO"}
+
+
+def local_imovel(endereco):
+    """(cidade, UF) pelo endereço em texto livre: a última sigla de estado separada por vírgula, hífen ou barra; sem sigla, o nome do estado.
+    A cidade é o trecho logo antes da sigla. Pode não achar (None)."""
+    import re
+    t = str(endereco or "")
+    partes = [p.strip() for p in re.split(r"[,/\-–]", t) if p.strip()]
+    for i in range(len(partes) - 1, -1, -1):
+        m = re.fullmatch(r"([A-Za-z]{2})(?:\s+\d{5}-?\d{3})?\.?", partes[i])
+        if m and m.group(1).upper() in UFS and (m.group(1).isupper() or i == len(partes) - 1):
+            cidade = partes[i - 1] if i > 0 and not re.search(r"\d", partes[i - 1]) else None
+            return cidade, m.group(1).upper()
+    s = _sem_acento(t)
+    for nome, uf in sorted(ESTADOS.items(), key=lambda x: -len(x[0])):
+        if re.search(rf"\b{nome}\b", s) and not (nome == "para" and not re.search(r"\bestado do para\b|,\s*para\s*$", s)):
+            return None, uf
+    return None, None
+
+
+def carteira_detalhe(imoveis, im, inq, cart):
+    """Enriquece cada imóvel pronto para renda do último trimestral com cidade/UF, setores dos locatários, valor do laudo e valorização
+    (informe anual, ligados pelo nome) e vacância trimestral desde 2016; devolve também os outros imóveis (em construção, para venda),
+    os terrenos e as entradas e saídas de imóveis entre trimestrais."""
+    i_ult = inq[inq["Data_Referencia"] == inq["Data_Referencia"].max()] if inq is not None and not inq.empty else pd.DataFrame()
+    vc = cart.get("valor")
+    laudos, laudo_ano = [], None
+    if vc is not None and not vc.empty:
+        vc = vc[vc["Data_Referencia"] == vc["Data_Referencia"].max()]
+        laudo_ano = vc["Data_Referencia"].max()[:4]
+        laudos = [(_texto(r.Nome_Ativo), _num(pd.Series([r.Valor])).iloc[0], _num(pd.Series([r.Percentual_Valorizacao_Desvalorizacao])).iloc[0])
+                  for r in vc.itertuples()]
+    usados = set()
+    mesmo = _mesmo_imovel
+    # vacância por imóvel desde 2016, seguindo o imóvel quando o nome muda entre trimestrais
+    hist, nome_atual = {}, {}
+    for data, x in im.groupby("Data_Referencia"):
+        for r in x.itertuples():
+            n = _norm(r.Nome_Imovel)
+            if n not in nome_atual:
+                nome_atual[n] = next((nome_atual[v] for v in nome_atual if mesmo(v, n)), n)
+            hist.setdefault(nome_atual[n], []).append([data, _r(r.Percentual_Vacancia * 100, 2)])
+    for imv in imoveis:
+        imv["cidade"], imv["uf"] = local_imovel(imv["endereco"])
+        if not i_ult.empty:
+            x = i_ult[i_ult["Nome_Imovel"].map(_norm) == _norm(imv["nome"])]
+            imv["setores"] = sorted([[_texto(r.Setor_Atuacao) or "Não informado", _r(_num(pd.Series([r.Percentual_Receita_Imovel])).iloc[0] * 100, 1)]
+                                     for r in x.itertuples()], key=lambda z: -(z[1] or 0))
+        par = next(((j, nome, valor, valz) for j, (nome, valor, valz) in enumerate(laudos) if j not in usados and _mesmo_imovel(imv["nome"], nome)), None)
+        if par:
+            usados.add(par[0])
+            imv["laudo"], imv["laudo_nome"] = _r(par[2], 0), par[1]
+            imv["valorizacao"] = _r(par[3] * 100, 2) if pd.notna(par[3]) else None
+        imv["vac_hist"] = hist.get(nome_atual.get(_norm(imv["nome"]), _norm(imv["nome"])), [])
+    sem_par = [nome for j, (nome, _, _) in enumerate(laudos) if j not in usados]
+    # outros imóveis e terrenos (último trimestral)
+    todos = cart.get("todos")
+    outros = []
+    if todos is not None and not todos.empty:
+        t = todos[todos["Data_Referencia"] == todos["Data_Referencia"].max()]
+        t = t[~t["Classe"].str.contains("renda acabados", case=False, na=False)]
+        pc = lambda v: _r(_num(pd.Series([v])).iloc[0] * 100, 1)  # noqa: E731
+        outros = [{"classe": _texto(r.Classe), "nome": _texto(r.Nome_Imovel), "endereco": _texto(r.Endereco), "area": _r(_num(pd.Series([r.Area])).iloc[0], 0),
+                   "obra_realizada": pc(r.Percentual_Conclusao_Obras_Realizado), "obra_prevista": pc(r.Percentual_Conclusao_Obras_Previsto),
+                   "custo_realizado": _r(_num(pd.Series([r.Custo_Construcao_Realizado])).iloc[0], 0), "custo_previsto": _r(_num(pd.Series([r.Custo_Construcao_Previsto])).iloc[0], 0),
+                   "locado": pc(r.Percentual_Locado), "vendido": pc(r.Percentual_Vendido)} for r in t.itertuples()]
+    ter = cart.get("terreno")
+    terrenos = []
+    if ter is not None and not ter.empty:
+        t = ter[ter["Data_Referencia"] == ter["Data_Referencia"].max()]
+        terrenos = [{"endereco": _texto(r.Endereco), "area": _r(_num(pd.Series([r.Area])).iloc[0], 0),
+                     "pct_pl": _r(_num(pd.Series([r.Percentual_Terreno_PL])).iloc[0] * 100, 2)} for r in t.itertuples()]
+    # entradas e saídas de imóveis prontos para renda entre trimestrais (pelo nome informado)
+    movimentos, ant = [], None
+    for data, x in im.groupby("Data_Referencia"):
+        nomes = {_norm(n): _texto(n) for n in x["Nome_Imovel"]}
+        if ant is not None:
+            ent = [k for k in nomes if k not in ant]
+            sai = [k for k in ant if k not in nomes]
+            renomeados = []
+            for k in list(ent):  # nome novo que corresponde a um nome que saiu: o mesmo imóvel renomeado
+                par = next((v for v in sai if mesmo(k, v)), None)
+                if par:
+                    renomeados.append(f"{ant[par]} → {nomes[k]}")
+                    ent.remove(k)
+                    sai.remove(par)
+            if ent or sai or renomeados:
+                movimentos.append({"data": data, "entradas": [nomes[k] for k in ent], "saidas": [ant[k] for k in sai],
+                                   "renomeados": renomeados, "imoveis": len(nomes)})
+        ant = nomes
+    return {"laudo_ano": laudo_ano, "laudos_sem_par": sem_par, "outros_imoveis": outros, "terrenos": terrenos, "movimentos": movimentos[::-1]}
+
+
 def gerar():
     meta = _meta()
     falhas = []
-    mensal, tri = informes_cvm(meta)
+    mensal, tri, anual = informes_cvm(meta)
     dias, f_cot = cotahist(meta)
     falhas += f_cot
     negocios = negocios_por_ticker(dias)
@@ -436,8 +990,8 @@ def gerar():
     ap_ult = ap.sort_values("Data_Referencia").groupby("CNPJ_Fundo_Classe").last()
     comp_ult = comp.sort_values("Data_Referencia").groupby("CNPJ_Fundo_Classe").last()
 
-    im = tri["imovel"]
-    im = im[im["Classe"].str.contains("renda acabados", case=False, na=False)].copy()
+    im_todos = tri["imovel"]
+    im = im_todos[im_todos["Classe"].str.contains("renda acabados", case=False, na=False)].copy()
     for k in ("Area", "Percentual_Vacancia", "Percentual_Inadimplencia", "Percentual_Receitas_FII"):
         im[k] = _num(im[k])
     com_imovel_pronto = set(im["CNPJ_Fundo_Classe"])
@@ -479,7 +1033,10 @@ def gerar():
         documentos[cnpj], erro = _documentos_com_cache(cnpj)
         if erro:
             falhas.append(sem_segredos(erro))
+    historico_documentos(universo, documentos, falhas)
     oficiais = rendimentos_oficiais(universo, documentos, falhas)
+    ntnb = ntnb_5_anos()
+    cfg_setores = carregar_setores()
 
     # ---------------- cada fundo ----------------
     DIR_FUNDOS.mkdir(parents=True, exist_ok=True)
@@ -490,14 +1047,26 @@ def gerar():
     comp_por = dict(tuple(comp.groupby("CNPJ_Fundo_Classe")))
     im_por = dict(tuple(im.groupby("CNPJ_Fundo_Classe")))
     inq_por = dict(tuple(inq.groupby("CNPJ_Fundo_Classe"))) if not inq.empty else {}
+    res_por = dict(tuple(tri["resultado_contabil_financeiro"].groupby("CNPJ_Fundo_Classe"))) if not tri["resultado_contabil_financeiro"].empty else {}
+    cpl_por = dict(tuple(tri["complemento"].groupby("CNPJ_Fundo_Classe"))) if not tri["complemento"].empty else {}
+    agrupar = lambda d: dict(tuple(d.groupby("CNPJ_Fundo_Classe"))) if not d.empty else {}  # noqa: E731
+    anual_hist = agrupar(anual["complemento"])
+    anual_por = {c: x.sort_values("Data_Referencia").iloc[-1] for c, x in anual_hist.items()}
+    cart_src = {"todos": agrupar(im_todos), "terreno": agrupar(tri["terreno"]), "valor": agrupar(anual["ativo_valor_contabil"])}
+    hist_cvm = {k: agrupar(tri[k]) for k in ("aquisicao_imovel", "alienacao_imovel", "aquisicao_terreno", "alienacao_terreno")}
+    hist_cvm |= {"ativo_adquirido": agrupar(anual["ativo_adquirido"]), "ativo_transacao": agrupar(anual["ativo_transacao"]),
+                 "anual": anual_hist, "geral_mensal": agrupar(g)}
     for cnpj, ticker in universo:
         try:
             fundo, linha = montar_fundo(cnpj, ticker, cad.loc[cnpj], mandato_tri.get(cnpj), comp_por[cnpj], ap_ult.loc[cnpj],
-                                        im_por[cnpj], inq_por.get(cnpj), negocios.get(ticker), mercado_yahoo.get(ticker) or ({}, []), oficiais.get(ticker), hoje_iso)
+                                        im_por[cnpj], inq_por.get(cnpj), negocios.get(ticker), mercado_yahoo.get(ticker) or ({}, []), oficiais.get(ticker), hoje_iso,
+                                        res_por.get(cnpj), cpl_por.get(cnpj), ntnb, cfg_setores, anual_por.get(cnpj),
+                                        {k: v.get(cnpj) for k, v in cart_src.items()})
         except Exception as e:  # noqa: BLE001 — um fundo com problema não derruba os outros
             falhas.append(sem_segredos(f"{ticker}: {e!r}")[:300])
             continue
         fundo["documentos"] = documentos.get(cnpj) or []
+        fundo["historico"] = historico_fundo(cnpj, fundo, {k: v.get(cnpj) for k, v in hist_cvm.items()}, comp_por[cnpj])
         (DIR_FUNDOS / f"{ticker}.json").write_text(json.dumps(fundo, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
                                                    encoding="utf-8")
         exportar_fundo(fundo)
@@ -516,7 +1085,13 @@ def gerar():
                      **{f"mediana_{k}": _mediana([f[k] for f in fs if not (k == "vacancia" and f["aviso_vacancia"])])
                         for k in ("pvp", "dy12", "vacancia", "inadimplencia")}}
                     for s, fs in sorted(segmentos.items(), key=lambda x: -sum(f["pl"] or 0 for f in x[1]))]
-    ntnb = ntnb_5_anos()
+    por_setor = {}
+    for f in fundos:
+        por_setor.setdefault(f["setor"], []).append(f)
+    setores = [{"setor": s, "fundos": len(fs), "pl": sum(f["pl"] or 0 for f in fs),
+                **{f"mediana_{k}": _mediana([f[k] for f in fs if not (k == "vacancia" and f["aviso_vacancia"])])
+                   for k in ("pvp", "dy12", "vacancia", "inadimplencia", "cap_implicito", "cap_laudo", "m2_implicito", "passivo_ativo")}}
+               for s, fs in sorted(por_setor.items(), key=lambda x: -sum(f["pl"] or 0 for f in x[1]))]
     dy_med = _mediana([f["dy12"] for f in fundos])
     saida = {
         "gerado_em": datetime.now(FUSO_BR).isoformat(timespec="minutes"),
@@ -528,8 +1103,8 @@ def gerar():
                     "mediana_vacancia": _mediana([f["vacancia"] for f in fundos if not f["aviso_vacancia"]]),
                     "media_ponderada_pvp": (sum(f["valor_mercado"] or 0 for f in fundos if f["pvp"]) /
                                             sum(f["pl"] or 0 for f in fundos if f["pvp"])) if any(f["pvp"] for f in fundos) else None},
-        "ntnb": ntnb, "spread_dy_ntnb": round(dy_med - ntnb["taxa"], 2) if dy_med is not None and ntnb else None,
-        "segmentos": por_segmento, "fundos": fundos, "fora_do_universo": fora, "falhas": falhas,
+        "ntnb": ntnb, "referencias": referencias_mercado(), "spread_dy_ntnb": round(dy_med - ntnb["taxa"], 2) if dy_med is not None and ntnb else None,
+        "segmentos": por_segmento, "setores": setores, "fundos": fundos, "fora_do_universo": fora, "falhas": falhas,
         "fontes": {"cvm": "CVM — informes mensal e trimestral de FII (dados abertos)",
                    "b3": "B3 — arquivo diário de cotações (COTAHIST)", "fnet": "Fundos.NET (B3) — documentos entregues pela administradora", "yahoo": "Yahoo Finance (cotação semanal e rendimentos, não oficial)"},
     }
@@ -537,6 +1112,11 @@ def gerar():
     ARQ_META.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     ARQ.write_text(json.dumps(saida, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     exportar_secao(saida)
+    try:  # demonstrações financeiras (PDFs auditados) só dos fundos acompanhados
+        from pipeline import fiis_dfs
+        falhas += [f"demonstrativos {x}" for x in fiis_dfs.gerar()]
+    except Exception as e:  # noqa: BLE001 — falha aqui não derruba a seção
+        falhas.append(sem_segredos(f"demonstrativos: {e!r}")[:200])
     print(f"✅ fiis: {len(fundos)} fundos de tijolo; {len(falhas)} falha(s)")
     for f in falhas[:20]:
         print("   ⚠️", f)
@@ -562,7 +1142,7 @@ def juntar_rendimentos(oficial, yahoo_prov):
     return antes + [[d, v, "fnet", pg] for d, v, pg, _ in oficial["rendimentos"]]
 
 
-def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial, hoje_iso):
+def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial, hoje_iso, res=None, cpl=None, ntnb=None, cfg_setores=None, anual=None, cart=None):
     cotacao_y, prov_yahoo = yh
     rendimentos = juntar_rendimentos(oficial, prov_yahoo)
     cm = cm[cm["Data_Referencia"] >= f"{INICIO_MENSAL}-01-01"]
@@ -572,7 +1152,8 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
               "cotistas": _lista(n("Total_Numero_Cotistas"), 0), "dy_mes": _lista(n("Percentual_Dividend_Yield_Mes") * 100, 3),
               "rent_efetiva": _lista(n("Percentual_Rentabilidade_Efetiva_Mes") * 100, 3),
               "rent_patrimonial": _lista(n("Percentual_Rentabilidade_Patrimonial_Mes") * 100, 3),
-              "taxa_adm": _lista(n("Percentual_Despesas_Taxa_Administracao") * 100, 3),
+              "taxa_adm": _lista(n("Percentual_Despesas_Taxa_Administracao") * 100, 4),
+              "custodia": _lista(n("Percentual_Despesas_Agente_Custodiante") * 100, 5),
               "amortizacao": _lista(n("Percentual_Amortizacao_Cotas_Mes") * 100, 3)}
     u = len(mensal["datas"]) - 1
     tri = trimestral_imoveis(im)
@@ -589,6 +1170,7 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
         setores_data = i["Data_Referencia"].max()
     else:
         setores_data = None
+    carteira = carteira_detalhe(imoveis, im, inq, cart or {})
 
     # preço oficial (COTAHIST) ou, sem ele, o último fechamento semanal da Yahoo
     if neg:
@@ -615,15 +1197,35 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
                 "segmento": _texto(c.get("Segmento_Atuacao")), "mandato": _texto(mandato_tri) or _texto(c.get("Mandato")),
                 "gestao": _texto(c.get("Tipo_Gestao")), "publico": _texto(c.get("Publico_Alvo")),
                 "inicio": _texto(c.get("Data_Funcionamento")), "prazo": _texto(c.get("Prazo_Duracao")),
-                "exclusivo": _texto(c.get("Fundo_Exclusivo")), "site": _texto(c.get("Site")), "email": _texto(c.get("Email"))}
-    fundo = {"gerado_em": hoje_iso, "cadastro": cadastro, "mensal": mensal, "composicao": composicao(a), "trimestral": tri,
-             "imoveis": imoveis, "imoveis_data": ult_data, "setores_inquilinos": setores, "setores_data": setores_data,
+                "exclusivo": _texto(c.get("Fundo_Exclusivo")), "site": _texto(c.get("Site")), "email": _texto(c.get("Email")),
+                "data_prazo": _texto(c.get("Data_Prazo_Duracao")), "exercicio_social": _texto(c.get("Encerramento_Exercicio_Social"))}
+    an = anual if anual is not None else {}
+    cadastro.update({"gestor": _texto(an.get("Nome_Gestor")), "cnpj_gestor": _texto(an.get("CNPJ_Gestor")),
+                     "auditor": _texto(an.get("Nome_Auditor_Independente")), "politica_remuneracao": _texto(an.get("Politica_Remuneracao")),
+                     "informe_anual": _texto(an.get("Data_Referencia"))})
+    setor, origem_setor = setor_de(ticker, cadastro["segmento"], cfg_setores or {})
+    cadastro["setor"], cadastro["origem_setor"] = setor, origem_setor
+    renda = renda_trimestral(res)
+    comp_fundo = composicao(a)
+    preco_imp = precificacao(comp_fundo, preco, cotas, renda, t.get("area"))
+    info_setor = ((cfg_setores or {}).get("setores") or {}).get(setor) or {}
+    fundo = {"gerado_em": hoje_iso, "cadastro": cadastro, "renda": renda, "contratos": contratos(cpl), "precificacao": preco_imp,
+             "ntnb": ntnb, "acompanhado": ticker in ((cfg_setores or {}).get("acompanhados") or []), "setor_analise": {"setor": setor, "origem": origem_setor, "o_que_olhar": info_setor.get("o_que_olhar") or [],
+                                             "analises": [x for x in info_setor.get("analises") or [] if x.get("ticker") == ticker]},
+ "mensal": mensal, "composicao": comp_fundo, "trimestral": tri,
+             "imoveis": imoveis, "imoveis_data": ult_data, "setores_inquilinos": setores, "setores_data": setores_data, "carteira": carteira,
              "preco": {"valor": preco, "data": data_preco, "fonte": fonte_preco,
-                       "liquidez": _r(neg["liquidez"], 0) if neg else None, "negocios": neg["negocios"] if neg else None},
+                       "liquidez": _r(neg["liquidez"], 0) if neg else None, "negocios": neg["negocios"] if neg else None,
+                       "negocios_dia": _r(neg["negocios_dia"], 0) if neg else None},
              "cotacao": {"datas": cotacao_y.get("datas") or [], "fechamento": cotacao_y.get("fechamento") or []},
              "rendimentos": rendimentos, "amortizacoes": (oficial or {}).get("amortizacoes") or [], "fonte_dy": fonte_dy,
              "avisos": avisos}
-    linha = {"ticker": ticker, "cnpj": cnpj, "nome": cadastro["nome"], "segmento": cadastro["segmento"], "administrador": cadastro["administrador"],
+    pi = preco_imp or {}
+    cap_ok, m2_ok = pi.get("cap_valido"), pi.get("m2_valido")
+    linha = {"ticker": ticker, "cnpj": cnpj, "nome": cadastro["nome"], "segmento": cadastro["segmento"], "setor": setor, "gestor": cadastro["gestor"],
+             "cap_implicito": pi.get("cap_implicito") if cap_ok else None, "cap_laudo": pi.get("cap_laudo") if cap_ok else None,
+             "m2_implicito": pi.get("m2_implicito") if m2_ok else None, "alerta_preco": bool(pi.get("alertas")),
+             "passivo_ativo": pi.get("passivo_ativo"), "administrador": cadastro["administrador"],
              "gestao": cadastro["gestao"], "mandato": cadastro["mandato"], "preco": preco, "data_preco": data_preco, "fonte_preco": fonte_preco,
              "vp_cota": vp, "pvp": _r(preco / vp, 4) if preco and vp else None,
              "dy12": _r(r12 / preco * 100, 2) if r12 is not None and preco else None,
@@ -671,7 +1273,14 @@ def exportar_fundo(f):
             "rent_efetiva": "rentabilidade_efetiva_%", "rent_patrimonial": "rentabilidade_patrimonial_%", "taxa_adm": "taxa_adm_%",
             "amortizacao": "amortizacao_%"}).to_excel(w, sheet_name="Informe mensal (CVM)", index=False)
         pd.DataFrame(f["trimestral"]).to_excel(w, sheet_name="Vacância e inadimplência", index=False)
-        pd.DataFrame(f["imoveis"]).to_excel(w, sheet_name=f"Imóveis {f['imoveis_data']}"[:31], index=False)
+        if f.get("renda"):
+            pd.DataFrame(f["renda"]).to_excel(w, sheet_name="Renda trimestral (CVM)", index=False)
+        if f.get("precificacao"):
+            pd.DataFrame([f["precificacao"]]).T.rename(columns={0: "valor"}).to_excel(w, sheet_name="Preço implícito (cálculo)")
+        if f.get("contratos") and f["contratos"]["vencimentos"]:
+            pd.DataFrame(f["contratos"]["vencimentos"] + [["indexador " + k, v] for k, v in f["contratos"]["indexadores"]],
+                         columns=["item", "%_receita"]).to_excel(w, sheet_name="Contratos", index=False)
+        pd.DataFrame(f["imoveis"]).drop(columns=["setores", "vac_hist"], errors="ignore").to_excel(w, sheet_name=f"Imóveis {f['imoveis_data']}"[:31], index=False)
         pd.DataFrame(f["setores_inquilinos"], columns=["setor", "%_receita"]).to_excel(w, sheet_name="Locatários por setor", index=False)
         pd.DataFrame(f["rendimentos"], columns=["data_com_ou_ex", "rendimento_por_cota", "fonte", "pagamento"]).to_excel(
             w, sheet_name="Rendimentos", index=False)

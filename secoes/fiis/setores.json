@@ -1,0 +1,29 @@
+{
+  "_sobre": "Setor de análise de cada FII e o que olhar em cada setor (mantido pela skill fiis). O pipeline/fiis.py copia para a página do fundo. Fundo sem atribuição usa o segmento da CVM pela tabela segmento_cvm. A abordagem completa de cada setor fica em .claude/skills/fiis/setores/{arquivo}.md.",
+  "acompanhados": ["HGLG11"],
+  "atribuicoes": {
+    "HGLG11": "Logística"
+  },
+  "segmento_cvm": {
+    "Logística": "Logística",
+    "Shoppings": "Shoppings",
+    "Escritórios": "Lajes corporativas",
+    "Varejo": "Renda urbana",
+    "Hospital": "Renda urbana",
+    "Hotel": "Hotéis",
+    "Residencial": "Residencial"
+  },
+  "setores": {
+    "Logística": {
+      "arquivo": "logistica",
+      "o_que_olhar": [
+        "Preço implícito por m² contra o custo de reposição de um galpão novo",
+        "Localização: raio de até 30 km de São Paulo e acesso às rodovias",
+        "Contratos atípicos e build to suit contra os típicos (prazo e multa)",
+        "Crédito e concentração dos principais locatários",
+        "Receita que vence nos próximos 12 meses e a vacância por região"
+      ],
+      "analises": []
+    }
+  }
+}

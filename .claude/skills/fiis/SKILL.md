@@ -38,8 +38,80 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
 - Segmento = o da CVM ("Multicategoria" é grande). Filtro do planilhão é por administrador (a CVM não traz a gestora).
 - Comparativo por segmento na Visão geral (▲/▼ contra a média, sem juízo de melhor/pior).
 - Resumos de relatórios gerenciais por IA: adiados para depois da publicação do site (lembrete 14).
+- **Conhecimento por setor (decidido em 2026-11-28):** cada setor tem abordagem própria (logística, lajes, shoppings, renda urbana etc.).
+  As análises de fundos alimentam o conhecimento desta skill, sempre por setor: a abordagem do setor fica em `.claude/skills/fiis/setores/{setor}.md`
+  (o que olhar, métricas próprias, faixas de referência aprendidas) e as análises em `secoes/fiis/analises/{setor}/{TICKER}-AAAA-MM-DD.md`.
+  O setor de análise pode diferir do segmento da CVM (ex.: HGLG11 é "Multicategoria" na CVM e logística na análise). Primeiro fundo: HGLG11.
+  O site lê `secoes/fiis/setores.json` (atribuição ticker → setor, correspondência segmento CVM → setor, "o que olhar" e análises
+  registradas de cada setor): ao concluir uma análise, atualizar o `.md` do setor e esse JSON.
+- **Página do fundo (estrutura decidida em 2026-11-28, sem cartões):** seções nesta ordem: Informações, Resumo (conteúdo a decidir),
+  Acompanhamento (só fundos em `acompanhados` de `secoes/fiis/setores.json`; leitura mensal com IA de relatórios gerenciais, fatos relevantes,
+  comunicados e assembleias; visões trimestral, semestral e anual acumulando 3, 6 e 12 meses), Histórico (acontecimentos em ordem cronológica,
+  com seletor de período), Indicadores (financeiros e operacionais, com a mediana do setor), Carteira (imóveis, vacância, locatários, vencimentos,
+  reajustes), Demonstrativos (DRE, BP e DFC do Fundos.NET, 4 anos + UDM, seletor de período; alavancagem) e Documentos (só ativos, do mais recente,
+  filtro por tipo). Estrutura montada; as seções serão preenchidas uma a uma.
+- **Seção Informações (campos escolhidos em 2026-11-28):** Identificação (nome, ticker, CNPJ, ISIN, início, prazo, exercício social, público-alvo),
+  Classificação (segmento CVM, setor de análise, tipo de gestão), Prestadores (administrador e CNPJ; gestor e auditor do **informe anual de FII
+  da CVM** — `inf_anual_fii_{ano}.zip`, arquivo `complemento`, último entregue; cobre 125 de 126 fundos), Taxas (administração e custódia em %
+  do PL no mês, do informe mensal; taxa de performance pela palavra "performance/desempenho" na `Politica_Remuneracao` do informe anual, cujo
+  texto também é mostrado), Cotas e cotistas (cotas, cotistas, PL, VP da cota, ativo, valor de mercado, liquidez e negócios por pregão),
+  Política (objetivo e política de investimento: a preencher com IA sobre o regulamento; última alteração do regulamento pelo Fundos.NET) e
+  Links (site, regulamento vigente, último relatório gerencial). Campo vazio aparece como "não informado". No informe trimestral o CNPJ do
+  administrador pode vir errado (o do próprio fundo, caso HGLG11): usar o do informe mensal.
+- **Seção Histórico (decidida em 2026-11-28):** todos os tipos de acontecimento, desde 2016 (primeiro ano dos informes estruturados de FII
+  na CVM; 2015 não existe). Função `historico_fundo` em `pipeline/fiis.py` → `historico` no JSON do fundo: cada item tem `mes` (mês em que
+  aconteceu), `grupo` (Imóveis, Cotas, Gestão e governança, Comunicação), `tipo`, `titulo`, `detalhe`, `fonte`, `data`, `doc` (id no
+  Fundos.NET) e `ref` (mês e texto do acontecimento de origem, quando se liga a outro anterior — regra do usuário: cada movimentação fica no
+  mês em que aconteceu, mesmo já divulgada antes; ex.: parcela recebida em junho citando a venda de maio). Fontes: trimestral
+  (`aquisicao_imovel`/`terreno`, data = fim do trimestre; `alienacao_imovel`/`terreno`, data exata), anual (`ativo_adquirido` com valor e
+  origem do dinheiro, em dezembro do ano; `ativo_transacao`; troca de gestor e mudança da `Politica_Remuneracao` entre informes anuais),
+  mensal (emissão/redução pelo número de cotas, amortização, troca de administrador pelo CNPJ, nome e segmento) e Fundos.NET (fatos relevantes,
+  AGO/AGE, regulamento, aprovação de emissão, início e encerramento de oferta — só documentos ativos). Tela: seletor de ano, de período
+  (ano, trimestres, semestres) e de grupo, agrupado por mês. Parcelas de venda, datas exatas de aquisição e deliberações de assembleia virão
+  da leitura por IA dos fatos relevantes (mesma estrutura, com `ref`).
+- Profundidade: `INICIO_HISTORICO = 2016` vale para os informes mensal, trimestral e anual (todos baixados desde 2016) e para os documentos do
+  Fundos.NET, com carga única dos antigos (`historico_documentos`, até `MAX_PAGINAS_HISTORICO` páginas por execução; CNPJs completos em
+  `data/pipeline/fiis/documentos/_historico_completo.json`).
+- **Seção Indicadores (escolhidos em 2026-11-28):** três blocos com seletor. **Financeiros**: rendimento (DY 12m sobre cotação e sobre VP,
+  DY do último rendimento anualizado, último × média 12m, spread DY − NTN-B ~5 anos com série desde 2016, resultado por cota × rendimento por
+  cota por trimestre, payout do semestre); preço e retorno (P/VP com média de 5 anos e faixa ±1 desvio via `marcasMedia`, cap rate implícito
+  e do laudo, retorno total com rendimentos reinvestidos na cotação semanal da data-com em 12m/3a/5a/desde 2016 × CDI × IPCA × IFIX — IFIX
+  sem fonte ainda); patrimônio e custo (PL, cotistas, variação do VP em 12m, reavaliação dos imóveis = `Ajuste_Justo_Investimento_Contabil`
+  dos últimos 4 trimestres, taxa de administração efetiva = soma dos 12 meses, despesas do fundo = −`Total_Receitas_Despesas_Contabil` ÷
+  receita de aluguel em 4 trimestres, passivo e dívida ÷ ativo). **Operacionais**: receita e crescimento 12m, receita por m² de ABL, SSR (IA),
+  imóveis, ABL, vacância física e financeira (IA), inadimplência, WAULT aproximado pelas faixas de vencimento (meio de cada faixa; "acima de
+  36 meses" = 36, por isso é piso), receita que vence em 12 e 24 meses, indexadores, concentração (maior imóvel, 5 maiores, maior setor).
+  **Do setor**: indicadores próprios de cada setor (a preencher por IA/referência) e tabela dos fundos do setor. Cada indicador com mediana
+  do setor e posição no setor (1º = maior; para vacância e inadimplência, 1º = menor) quando o dado existe para os pares.
+  `fiis.json` ganhou `referencias` (CDI do mês composto do diário, IPCA do mês, NTN-B com juros semestrais mais perto de 5 anos no fim de
+  cada mês; de `macro.json` e `site/dados/tesouro/`).
+- **Seção Carteira (escolhida em 2026-11-28):** cinco blocos com seletor. **Imóveis**: tabela com local (cidade/UF por `local_imovel`, do
+  endereço em texto livre), área, vacância, inadimplência, % da receita, laudo e valorização no ano (informe anual `ativo_valor_contabil`,
+  ligado pelo nome com `_chave_imovel`), laudo por m², cap rate do laudo aproximado (% receita × receita anualizada ÷ laudo) e setores dos
+  locatários por imóvel; imóveis em construção/para venda e terrenos (`terreno` do trimestral). **Vacância e inadimplência**: série do
+  fundo, imóveis em destaque, vacância por imóvel no tempo (`vac_hist`, pelo nome), vacância financeira (IA). **Concentração**: curva
+  acumulada por imóvel, por setor, por estado, por locatário (IA). **Contratos**: vencimentos, WAULT aproximado, 12/24 meses, indexadores,
+  descrição; típicos × atípicos e reajustes/revisionais (IA). **Evolução**: entradas e saídas da lista de imóveis entre trimestrais
+  (mudança de nome aparece como saída e entrada). Dados em `carteira` no JSON do fundo (`carteira_detalhe`).
+- **Seção Demonstrativos (2026-11-28):** só fundos acompanhados. DRE, balanço e DFC resumidos lidos dos PDFs auditados (índice DFIN da
+  CVM → Fundos.NET) por `pipeline/fiis_dfs.py`, com padrões de leitura em `secoes/fiis/padroes_dfs.json` mapeados com IA no chat e
+  aplicados por regras no pipeline (sem custo de API); cada demonstração conferida contra os totais do PDF. Tudo em
+  `.claude/skills/fiis/demonstrativos.md` (linhas resumidas, conferências, como mapear layout novo, layouts conhecidos). Tela com
+  `tabelaDF` (mesma das ações/bancos), últimos 4 anos e seletor "Até"; alavancagem mensal da CVM para todos os fundos.
+- Fonte alternativa para gestor, auditor e custodiante: cadastro de fundos da CVM (`dados/FI/CAD/DADOS/registro_fundo_classe.zip`;
+  gestor em `registro_fundo`, auditor e custodiante em `registro_classe`); gestor só em 107 de 123 classes, por isso ficou o informe anual.
+- Dados novos do trimestral da CVM no pipeline: `resultado_contabil_financeiro` (receita de aluguel, resultado, rendimentos declarados — estes vêm
+  acumulados no semestre e o pipeline separa o trimestre; payout do semestre) e `complemento` (vencimento e indexador dos contratos).
+  `precificacao`: cap rate implícito e do laudo, R$/m², passivo/ativo, dívida/ativo; com aviso (sai das medianas e do planilhão) quando
+  imóveis prontos < 75% dos imóveis, receita ≤ 0, cap rate fora de 3–25% ou R$/m² fora de 200–30.000 (33 fundos em 28/11/2026).
 
 ## Pendentes da seção
+- Preencher, uma a uma, as seções da página do fundo: Resumo (definir conteúdo); Acompanhamento (resumos por IA por mês, guardados no JSON
+  do fundo); Histórico (classificar acontecimentos: aquisição, venda, gestão, taxas, emissões; usar também `aquisicao_imovel`/`alienacao_imovel`
+  do trimestral da CVM; carregar documentos mais antigos que os 300 iniciais); Informações (gestor e taxa de performance pelo regulamento);
+  Indicadores (SSR, vacância financeira e os próprios de cada setor, pelos relatórios gerenciais; IFIX: pesquisar fonte); Carteira (concentração por locatário e mês de reajuste, pelos relatórios);
+  Demonstrativos (UDM da DRE pelo informe trimestral; prazo e custo das dívidas pelas notas explicativas; mapear o layout de cada novo fundo acompanhado).
+- Rever a faixa do cap rate de logística (mediana 13,2% em 28/11/2026 parece alta) na análise do HGLG11.
 - Varredura de aprofundamento (pedida em 2026-11-28): cap rate, valor por m², alavancagem, prazo e indexador dos contratos,
   concentração de locatários, histórico de P/VP e DY, spread DY − NTN-B no tempo, retorno total, comparação com o IFIX.
 - Resumos de relatórios gerenciais por IA (no fim).

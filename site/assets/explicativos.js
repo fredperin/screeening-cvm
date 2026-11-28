@@ -1039,15 +1039,116 @@ window.EXPLICATIVOS = {
   },
   fii_carteira: {
     titulo: "Carteira de imóveis",
-    html: `<p>Imóveis prontos para renda do último informe trimestral à CVM: área, vacância, inadimplência e participação na receita, como informados.</p>
-      <p>Receita por setor dos locatários: soma da participação na receita do fundo por setor de atuação do locatário, como a administradora classifica
-      (os 15 maiores e "Outros").</p><p class="sub">Fonte: CVM — informe trimestral de FII (imóveis e locatários).</p>`,
+    html: `<ul><li><b>Imóveis</b>: área, vacância, inadimplência, participação na receita e setores dos locatários de cada imóvel (informe trimestral à CVM);
+        valor do laudo e valorização no ano (informe anual, ligado ao imóvel pelo nome); laudo por m² = valor ÷ área; cap rate do laudo (aproximado) =
+        % da receita do imóvel × receita de aluguel anualizada do fundo ÷ valor do laudo.</li>
+      <li><b>Local</b>: cidade e estado lidos no endereço (texto livre); quando o endereço não traz o estado, fica "não identificado".</li>
+      <li><b>Concentração</b>: por imóvel (com a curva acumulada), por setor dos locatários e por estado.</li>
+      <li><b>Evolução</b>: imóveis que entraram ou saíram da lista entre um informe trimestral e o seguinte.</li></ul>
+      <p class="sub">Fontes: CVM — informes trimestral e anual de FII.</p>`,
   },
   fii_documentos: {
     titulo: "Documentos (Fundos.NET)",
     html: `<p>Lista dos documentos entregues pela administradora no Fundos.NET (sistema da B3 usado pela CVM): fatos relevantes, relatórios gerenciais,
       avisos de rendimentos, comunicados, informes, ofertas e assembleias. O link abre o documento oficial.</p>
       <p>Na primeira carga o site guarda os 300 mais recentes; depois junta os novos a cada atualização.</p>`,
+  },
+  fii_preco_implicito: {
+    titulo: "Cap rate e preço por m² (cálculo do site)",
+    html: `<p>Quanto o preço da cota paga pelos imóveis prontos para renda:</p>
+      <ul><li><b>Imóveis pelo preço</b> = valor de mercado (cotação × cotas) + passivo − caixa, títulos, cotas de outros FIIs e recebíveis
+        − participação em sociedades (SPEs) − imóveis em construção, para venda e terrenos (esses pelo valor contábil).</li>
+      <li><b>Cap rate implícito</b> = receita de aluguel contábil do último trimestre × 4 ÷ imóveis pelo preço.
+        <b>Cap rate do laudo</b> = a mesma receita ÷ valor dos imóveis prontos no informe mensal (laudo de avaliação).</li>
+      <li><b>Preço por m²</b> = imóveis pelo preço (ou do laudo) ÷ área dos imóveis prontos para renda do informe trimestral.</li></ul>
+      <p>É aproximado: usa a receita bruta de aluguel (sem descontar despesas dos imóveis), anualiza um só trimestre e junta datas diferentes
+      (composição do informe mensal, receita do trimestral). A receita das SPEs não aparece como aluguel, por isso elas saem da conta.
+      Cap rate implícito acima do laudo = o mercado paga pelos imóveis menos do que o laudo diz que valem.</p>
+      <p class="sub">Fontes: CVM — informes mensal (ativo e passivo) e trimestral (resultado e imóveis); B3 — cotação.</p>`,
+  },
+  fii_renda_trimestral: {
+    titulo: "Receita, resultado e distribuição",
+    html: `<ul><li><b>Receita de aluguel</b>: contábil (competência) e a recebida no caixa no trimestre, como informadas no trimestral à CVM.</li>
+      <li><b>Resultado do trimestre</b>: resultado líquido pelo caixa, a base legal da distribuição (o FII distribui ao menos 95% do resultado do semestre).</li>
+      <li><b>Rendimentos declarados</b>: a CVM traz o valor acumulado no semestre; o site separa o trimestre subtraindo o trimestre anterior.</li>
+      <li><b>Distribuído ÷ resultado</b>: percentual do resultado do semestre declarado como rendimento, como informado. Acima de 100% = distribuiu
+        mais do que gerou (usou reserva ou ganho de venda).</li>
+      <li><b>Resultado por cota por mês</b> = resultado do último trimestre ÷ cotas ÷ 3, para comparar com o rendimento mensal.</li></ul>
+      <p class="sub">Fonte: CVM — informe trimestral de FII (resultado contábil e financeiro).</p>`,
+  },
+  fii_contratos: {
+    titulo: "Contratos de locação",
+    html: `<ul><li><b>Prazo até o vencimento</b>: % da receita do fundo cujos contratos vencem em cada faixa, como a administradora informa no trimestral.
+        Receita que vence logo é risco de renovação (aluguel menor ou vacância), mas também chance de revisão para cima.</li>
+      <li><b>Indexador</b>: % da receita corrigida por IPCA, IGP-M, INPC ou INCC.</li>
+      <li><b>Descrição</b>: texto da administradora sobre contratos típicos (lei do inquilinato, revisão a cada 3 anos) e atípicos (prazo longo,
+        multa alta, sem revisão).</li></ul>
+      <p class="sub">Fonte: CVM — informe trimestral de FII (complemento). Nem todo fundo preenche.</p>`,
+  },
+  fii_retorno: {
+    titulo: "Retorno total",
+    html: `<p>Quanto rendeu quem comprou a cota no início do período e reinvestiu cada rendimento na própria cota: cotação semanal (Yahoo, não oficial)
+      e rendimentos por data-com, reinvestidos na cotação da semana. Não desconta imposto nem custos de negociação.</p>
+      <p>CDI e IPCA acumulados nos meses do período (Banco Central e IBGE). O IFIX (índice de FIIs da B3) entra quando a fonte for definida.</p>`,
+  },
+  fii_prestadores: {
+    titulo: "Prestadores de serviço",
+    html: `<ul><li><b>Administrador</b>: responsável legal pelo fundo perante a CVM (informe mensal).</li>
+      <li><b>Gestor</b>: quem decide a compra e a venda dos imóveis e dos demais ativos. Vem do último informe anual entregue à CVM.</li>
+      <li><b>Auditor independente</b>: audita as demonstrações financeiras anuais (informe anual).</li></ul>
+      <p class="sub">Fontes: CVM — informes mensal e anual de FII (dados abertos).</p>`,
+  },
+  fii_taxas: {
+    titulo: "Taxas e custos",
+    html: `<ul><li><b>Taxa de administração e custódia no mês</b>: despesa do mês como percentual do patrimônio, como informado no informe mensal.
+        O valor anual é aproximado (× 12): a taxa contratual pode ser calculada sobre o valor de mercado, e não sobre o patrimônio.</li>
+      <li><b>Taxa de performance</b>: o site procura a palavra "performance" (ou "desempenho") na política de remuneração do informe anual.</li>
+      <li><b>Política de remuneração</b>: texto do informe anual, com a taxa contratual e a base de cálculo.</li></ul>`,
+  },
+  fii_regulamento: {
+    titulo: "Política e regulamento",
+    html: `<p>O objetivo e a política de investimento estão no regulamento (documento em PDF); a leitura por IA será feita depois.
+      A última alteração é o documento mais recente do tipo Regulamento ou Instrumento de Alteração do Regulamento entre os ativos no Fundos.NET.</p>`,
+  },
+  fii_acompanhamento: {
+    titulo: "Acompanhamento",
+    html: `<p>Só para os fundos monitorados. Lê os relatórios gerenciais, fatos relevantes, comunicados e assembleias de cada mês e resume os principais
+      acontecimentos com IA. A visão trimestral junta os 3 meses do período; a semestral, os 6; a anual, os 12.</p>
+      <p>O mês de cada documento é o de referência informado no Fundos.NET (ou, sem ele, o da entrega).</p>`,
+  },
+  fii_historico: {
+    titulo: "Histórico",
+    html: `<p>Acontecimentos do fundo desde 2016, cada um no mês em que aconteceu. Quando um acontecimento se liga a outro anterior, a linha
+      "ligado a" aponta o mês de origem (exemplo: encerramento de uma oferta ligado ao início; investimento do ano ligado à aquisição do imóvel).</p>
+      <ul><li><b>Imóveis</b>: aquisições (informe trimestral; o mês é o do fim do trimestre), vendas com data exata (trimestral), investimentos do ano
+        com valor e origem do dinheiro (informe anual).</li>
+      <li><b>Cotas</b>: emissões e reduções (mudança no número de cotas do informe mensal), amortizações, aprovação de emissões e início e
+        encerramento de ofertas (Fundos.NET).</li>
+      <li><b>Gestão e governança</b>: troca de administrador, de nome ou de segmento (informe mensal), troca de gestor e mudança da política de
+        remuneração (informe anual), transações com partes relacionadas, assembleias e alterações do regulamento.</li>
+      <li><b>Fatos relevantes</b>: lista com link; o resumo e a classificação por IA virão depois.</li></ul>`,
+  },
+  fii_operacional: {
+    titulo: "Indicadores operacionais",
+    html: `<ul><li><b>ABL</b>: área bruta locável, aqui a soma da área dos imóveis prontos para renda do informe trimestral à CVM.</li>
+      <li><b>Receita anualizada por m² de ABL</b> = receita de aluguel contábil do trimestre × 4 ÷ ABL (cálculo do site).</li>
+      <li><b>SSR</b> (same store rent): variação do aluguel nos mesmos imóveis, sem aquisições e vendas. Não vem na CVM; virá dos relatórios gerenciais.</li></ul>`,
+  },
+  fii_demonstrativos: {
+    titulo: "Demonstrativos financeiros",
+    html: `<p>DRE, balanço patrimonial e fluxo de caixa das demonstrações financeiras que a administradora entrega no Fundos.NET: últimos 4 anos e
+      últimos 12 meses (UDM), com seletor para períodos anteriores. Em construção: por enquanto, o balanço resumido do informe mensal à CVM.</p>`,
+  },
+  fii_alavancagem: {
+    titulo: "Alavancagem",
+    html: `<ul><li><b>Passivo ÷ ativo</b> = (ativo − patrimônio líquido) ÷ ativo, do informe mensal à CVM.</li>
+      <li><b>Dívida ÷ ativo</b>: obrigações por aquisição de imóveis e de securitização de recebíveis (CRI lastreado nos aluguéis) ÷ ativo.</li></ul>`,
+  },
+  fii_setor_analise: {
+    titulo: "Setor de análise",
+    html: `<p>Cada setor tem uma forma própria de análise: logística, lajes corporativas, shoppings e renda urbana olham indicadores diferentes.
+      O setor de análise é o segmento informado à CVM ou, quando ele é genérico (como "Multicategoria"), o setor atribuído na análise do fundo.</p>
+      <p>"O que olhar" resume os pontos do setor; as análises registradas são leituras dos dados, não recomendação de compra ou venda.</p>`,
   },
   fatos_relevantes: {
     titulo: "Fatos relevantes recentes",
