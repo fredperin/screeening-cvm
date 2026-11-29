@@ -1110,6 +1110,33 @@ window.EXPLICATIVOS = {
     html: `<p>O objetivo e a política de investimento estão no regulamento (documento em PDF); a leitura por IA será feita depois.
       A última alteração é o documento mais recente do tipo Regulamento ou Instrumento de Alteração do Regulamento entre os ativos no Fundos.NET.</p>`,
   },
+  fii_valuation: {
+    titulo: "Valuation: modelo de dividendos (Gordon)",
+    html: `<p><b>Preço pelo modelo = D1 ÷ (k − g)</b>, o modelo de desconto de dividendos com crescimento constante (Gordon), com <b>D1 = rendimento mensal × 12 × (1 + g)</b>
+      (último rendimento anunciado ou média dos 12 meses) e <b>k = NTN-B + yield acima da NTN-B</b>. Dois modos (seletor):</p>
+      <ul><li><b>Real</b>: NTN-B pela taxa real; g = crescimento real do dividendo (padrão 0% = aluguéis corrigidos integralmente pela inflação; negativo = repasse
+        parcial por vacância, revisionais ou reajuste incompleto; positivo = ganho real). Não precisa supor inflação; o IPCA esperado só traduz g em repasse:
+        repasse = ((1 + g) × (1 + IPCA esperado) − 1) ÷ IPCA esperado.</li>
+      <li><b>Nominal</b>: NTN-B nominal = (1 + taxa real) × (1 + IPCA esperado em 12 meses no Focus) − 1, suposto para sempre; g = crescimento nominal
+        (padrão: IPCA esperado, repasse integral). O yield acima da NTN-B entra somado ao nominal, sem correção pela inflação, por isso o preço sai um pouco maior
+        que no modo real com as mesmas premissas.</li></ul>
+      <p><b>NTN-B</b>: sempre a de vencimento mais longo <b>sem cupom</b> (Tesouro IPCA+, NTN-B Principal) na curva oficial do Tesouro, a que melhor casa com a
+        perpetuidade do modelo. <b>Yield acima da NTN-B implícito na cotação</b>: a conta ao contrário, D1 ÷ cotação + g − NTN-B (real ou nominal). Padrão do yield
+        acima da NTN-B: mediana do setor do DY 12m − NTN-B.</p>
+      <p>O modelo só vale com k maior que g e supõe crescimento constante para sempre; o resultado muda muito com pequenas mudanças nas premissas (veja a sensibilidade).
+        Rendimento do fundo isento de IR para a pessoa física nas regras atuais; a NTN-B paga IR (comparação bruta). Cálculo do site com premissas escolhidas: não é
+        preço-alvo nem recomendação. A saúde do dividendo (se vem de receita recorrente) ainda não entra no modelo; veja a cobertura no Resumo.</p>
+      <p class="sub">Fonte: Fundos.NET (rendimentos), B3 (cotação), Tesouro (NTN-B, curva oficial) e Banco Central (Focus); cálculos do site.</p>`,
+  },
+  fii_valuation_hist: {
+    titulo: "Valuation: yield implícito no tempo",
+    html: `<p>Em cada mês, o yield acima da NTN-B que a cotação do fim do mês embute pelo modelo de Gordon, com a média mensal dos rendimentos de 12 meses (o último
+      rendimento faria picos nos meses de extraordinário) e a NTN-B mais longa sem cupom com taxa naquele mês. Real: crescimento real 0% (rendimento × 12 ÷ cotação −
+      NTN-B real). Nominal: crescimento = IPCA esperado (Focus) do mês e NTN-B corrigida por ele.</p>
+      <p>Mostra se o mercado está pedindo mais ou menos prêmio sobre o título público do que no passado. Meses com menos de 10 rendimentos na janela ficam de fora
+      (a linha liga os pontos vizinhos).</p>
+      <p class="sub">Fonte: Fundos.NET e Yahoo (rendimentos antigos e cotação semanal, não oficial), Tesouro Transparente (NTN-B) e Banco Central (Focus); cálculos do site.</p>`,
+  },
   fii_resumo_situacao: {
     titulo: "Resumo: situação atual",
     html: `<p>Cada linha compara o número de hoje com o <b>próprio fundo nos últimos 5 anos</b> (menor e maior valor nos fins de trimestre) e com a

@@ -474,6 +474,20 @@ def ntnb_5_anos():
     return {"taxa": p["taxa"], "vencimento": p["vencimento"], "titulo": p.get("titulo"), "data": curva.get("data")}
 
 
+def ntnb_mais_longa():
+    """NTN-B sem cupom (Tesouro IPCA+, NTN-B Principal) de vencimento mais longo na curva oficial do Tesouro (Valuation dos FIIs)."""
+    arq = DIR_DADOS_SITE / "tesouro.json"
+    if not arq.exists():
+        return None
+    t = json.loads(arq.read_text(encoding="utf-8"))
+    curva = (t.get("curvas") or {}).get("hoje") or {}
+    pontos = [p for p in curva.get("ipca") or [] if p.get("taxa") is not None and "semestrais" not in (p.get("titulo") or "").lower()]
+    if not pontos:
+        return None
+    p = max(pontos, key=lambda p: p["anos"])
+    return {"taxa": p["taxa"], "vencimento": p["vencimento"], "titulo": p.get("titulo"), "data": curva.get("data")}
+
+
 # ---------------- setor de análise, renda, contratos e preço implícito ----------------
 def carregar_setores():
     try:
@@ -962,7 +976,7 @@ def referencias_mercado():
     """Séries mensais desde 2016 para comparar com os fundos, a partir de dados que o site já publica: CDI do mês (macro.json, CDI diário
     anualizado → retorno composto de cada mês), IPCA do mês (macro.json) e taxa real do Tesouro IPCA+ com juros semestrais (NTN-B) mais
     perto de 5 anos em cada fim de mês (site/dados/tesouro/*.json)."""
-    saida = {"cdi_mes": [], "ipca_mes": [], "ntnb5": []}
+    saida = {"cdi_mes": [], "ipca_mes": [], "ntnb5": [], "ntnb_longa": []}
     try:
         m = json.loads((DIR_DADOS_SITE / "macro.json").read_text(encoding="utf-8"))["series"]
         por_mes = {}
@@ -989,6 +1003,20 @@ def referencias_mercado():
         cands = [(abs((date.fromisoformat(venc) - date.fromisoformat(alvo)).days), u[mes]) for venc, u in titulos if mes in u]
         if cands:
             saida["ntnb5"].append([mes, min(cands)[1]])
+    principal = []  # Tesouro IPCA+ sem cupom (NTN-B Principal): para a NTN-B mais longa da Valuation
+    for arq in (DIR_DADOS_SITE / "tesouro").glob("tesouro-ipca-mais-[0-9]*.json"):
+        try:
+            t = json.loads(arq.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        ult = {}
+        for d, v in zip(t.get("datas") or [], t.get("taxa_compra") or []):
+            if v is not None:
+                ult[d[:7]] = v
+        principal.append((t["vencimento"], ult))
+    for mes in sorted({k for _, u in principal for k in u if k >= f"{INICIO_HISTORICO}-01"}):
+        venc, taxa = max((venc, u[mes]) for venc, u in principal if mes in u)  # vencimento mais longo com taxa no fim do mês
+        saida["ntnb_longa"].append([mes, taxa, venc[:4]])
     return saida
 
 
@@ -1238,7 +1266,7 @@ def gerar():
                     "mediana_vacancia": _mediana([f["vacancia"] for f in fundos if not f["aviso_vacancia"]]),
                     "media_ponderada_pvp": (sum(f["valor_mercado"] or 0 for f in fundos if f["pvp"]) /
                                             sum(f["pl"] or 0 for f in fundos if f["pvp"])) if any(f["pvp"] for f in fundos) else None},
-        "ntnb": ntnb, "referencias": referencias, "spread_dy_ntnb": round(dy_med - ntnb["taxa"], 2) if dy_med is not None and ntnb else None,
+        "ntnb": ntnb, "ntnb_longa": ntnb_mais_longa(), "referencias": referencias, "spread_dy_ntnb": round(dy_med - ntnb["taxa"], 2) if dy_med is not None and ntnb else None,
         "segmentos": por_segmento, "setores": setores, "fundos": fundos, "fora_do_universo": fora, "falhas": falhas,
         "fontes": {"cvm": "CVM — informes mensal e trimestral de FII (dados abertos)",
                    "b3": "B3 — arquivo diário de cotações (COTAHIST)", "fnet": "Fundos.NET (B3) — documentos entregues pela administradora", "yahoo": "Yahoo Finance (cotação semanal e rendimentos, não oficial)"},

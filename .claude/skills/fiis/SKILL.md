@@ -120,6 +120,15 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   meses faltando em 51 de 126 fundos); `medianas_trimestrais` → `setores[].historico` em `fiis.json` (mínimo de 3 fundos); `resumo` ganhou
   `spread`, `cobertura`, `vencendo_12m` e `divida_ativo` (e as medianas de hoje deles). Números existentes conferidos sem mudança (126 fundos).
   CSV dos dois gráficos feitos à mão: `el.csv()` (gancho em `baixarCsv`, parte comum).
+- **Seção Valuation (protótipo de 2026-11-29, entre Indicadores e Carteira):** modelo de dividendos de Gordon, preço = D1 ÷ (k − g),
+  D1 = rendimento mensal × 12 × (1 + g) (último rendimento ou média de 12 meses, seletor), k = NTN-B + yield acima da NTN-B (padrão: mediana
+  do setor do DY 12m − NTN-B, arredondada a 0,25). Seletor **Real** (padrão; g real 0% = repasse integral da inflação; o IPCA só traduz g em
+  repasse) e **Nominal** (NTN-B × (1 + IPCA esperado 12m do Focus, `macro.json` → `focus_ipca_12m`); g nominal, padrão = IPCA esperado).
+  **NTN-B: sempre a mais longa sem cupom** (Tesouro IPCA+ / NTN-B Principal; hoje 2050) — regra do usuário: `ntnb_mais_longa` → `ntnb_longa` em
+  `fiis.json` e série mensal em `referencias.ntnb_longa` (arquivos `tesouro-ipca-mais-AAAA`). Campos editáveis; sensibilidade yield acima da
+  NTN-B (0,5 a 4 p.p.) × crescimento (real −2% a +1%; nominal 0% a 6%); gráfico mensal do yield implícito na cotação (sempre média de 12 meses,
+  sem os picos dos extraordinários). Só front-end. Apresentado como "preço implícito pelo modelo", nunca preço-alvo. Próxima fase pedida pelo
+  usuário: saúde do dividendo (receita recorrente) e repasse por setor.
 - Fonte alternativa para gestor, auditor e custodiante: cadastro de fundos da CVM (`dados/FI/CAD/DADOS/registro_fundo_classe.zip`;
   gestor em `registro_fundo`, auditor e custodiante em `registro_classe`); gestor só em 107 de 123 classes, por isso ficou o informe anual.
 - Dados novos do trimestral da CVM no pipeline: `resultado_contabil_financeiro` (receita de aluguel, resultado, rendimentos declarados — estes vêm
@@ -128,6 +137,7 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   imóveis prontos < 75% dos imóveis, receita ≤ 0, cap rate fora de 3–25% ou R$/m² fora de 200–30.000 (33 fundos em 28/11/2026).
 
 ## Pendentes da seção
+- Valuation: saúde do dividendo pela receita recorrente (resultado sem não recorrentes, pelos relatórios gerenciais e DFs) e repasse da inflação por setor.
 - Resumo: rever os limites dos sinais por setor a cada análise de setor (hoje só logística tem limites próprios).
 - `checar_fundo` não marca a vacância invertida quando os imóveis vêm sem % da receita (XPML11: 91,8% em 1T26 e 3T26, 4–5% nos outros):
   incluir a regra de "todos os imóveis com vacância ≥ 80%" mesmo sem receita (muda medianas: conferir antes).

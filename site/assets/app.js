@@ -231,6 +231,7 @@ function baixarCsv(painel) {
   const titulo = ((painel.querySelector("h2") || {}).firstChild || {}).textContent || "serie";
   const blocos = [];
   painel.querySelectorAll(".grafico").forEach((el) => {
+    if (typeof el.csv === "function") { blocos.push(el.csv()); return; }  // gráfico montado à mão que define a própria tabela
     const g = echarts.getInstanceByDom(el);
     if (!g) return;
     const op = g.getOption(), eixo = op.xAxis[0];
@@ -273,7 +274,6 @@ function dadoMaisRecente(painel) {
       if (!Array.isArray(p) || p[1] == null || p[0] == null) return;
       const d = typeof p[0] === "number" ? new Date(p[0]).toISOString().slice(0, 10) : String(p[0]).slice(0, 10);
       datas.add(d);
-    if (typeof el.csv === "function") { blocos.push(el.csv()); return; }  // gráfico montado à mão que define a própria tabela
       pontos.push([d, p[1]]);
       if (!max || d > max) max = d;
     }));
@@ -1005,7 +1005,7 @@ function planilhaoFiis(d, cab, abas) {
 
 // Página do fundo: seções Informações, Resumo, Acompanhamento, Histórico, Indicadores, Carteira, Demonstrativos e Documentos (sem cartões)
 const ABAS_FII = [["informacoes", "Informações"], ["resumo", "Resumo"], ["acompanhamento", "Acompanhamento"], ["historico", "Histórico"],
-  ["indicadores", "Indicadores"], ["carteira", "Carteira"], ["demonstrativos", "Demonstrativos"], ["documentos", "Documentos"]];
+  ["indicadores", "Indicadores"], ["valuation", "Valuation"], ["carteira", "Carteira"], ["demonstrativos", "Demonstrativos"], ["documentos", "Documentos"]];
 let ABA_FII = "informacoes";
 const FILTROS_DOC_FII = [["todos", "Todos", null], ["fatos", "Fatos relevantes", /^fato relevante/i], ["relatorios", "Relatórios gerenciais", /relat[óo]rio gerencial/i],
   ["comunicados", "Comunicados", /^comunicado/i], ["assembleias", "Assembleias", /^assembleia/i],
@@ -1666,6 +1666,123 @@ async function paginaFii(id) {
       area().innerHTML = `${seletor("sel-indic", [["financeiros", "Financeiros"], ["operacionais", "Operacionais"], ["setor", "Do setor"]], INDIC_FII)}<div class="grade" id="indic-conteudo"></div>`;
       aoEscolher("sel-indic", desenhar);
       desenhar(INDIC_FII);
+    },
+    valuation: async () => {
+      // Modelo de dividendos (Gordon): preço = D1 ÷ (k − g), D1 = rendimento mensal × 12 × (1 + g); k = NTN-B + yield acima da NTN-B.
+      // Real: NTN-B real e crescimento real (repasse da inflação). Nominal: NTN-B corrigida pelo IPCA esperado (Focus) e crescimento nominal.
+      // NTN-B: sempre a mais longa sem cupom (Tesouro IPCA+, NTN-B Principal).
+      const macro = await dados("dados/macro.json").catch(() => null);
+      const fo = macro && macro.series && macro.series.focus_ipca_12m;
+      const focusPorMes = fo ? Object.fromEntries(fo.datas.map((d, i) => [d.slice(0, 7), fo.valores[i]]).filter(([, v]) => v != null)) : {};
+      const mesesFocus = Object.keys(focusPorMes).sort();
+      const focusHoje = mesesFocus.length ? [mesesFocus[mesesFocus.length - 1], focusPorMes[mesesFocus[mesesFocus.length - 1]]] : null;
+      const REFv = (geral && geral.referencias) || {};
+      const NL = (geral && geral.ntnb_longa) || null;
+      const ntnbPorMes = Object.fromEntries((REFv.ntnb_longa || []).map(([m, v]) => [m, v]));
+      const ntnbHoje = NL ? NL.taxa : null, piHoje = focusHoje ? focusHoje[1] : null;
+      const preco = f.preco.valor;
+      const ultMesR = meses[meses.length - 1];
+      const ultRend = f.rendimentos.length ? f.rendimentos[f.rendimentos.length - 1] : null;
+      const media12 = ultMesR ? soma12(ultMesR) / 12 : null;
+      const st = { modo: "real", base: "ultimo", spread: par.mediana_spread != null ? Math.round(par.mediana_spread * 4) / 4 : 2,
+        g: { real: 0, nominal: piHoje != null ? Math.round(piHoje * 4) / 4 : 4 } };
+      const nominal = (r, pi) => ((1 + r / 100) * (1 + pi / 100) - 1) * 100;
+      // taxa livre de risco do modo: real = NTN-B; nominal = NTN-B × (1 + IPCA esperado)
+      const base = (r, pi) => (r == null ? null : st.modo === "real" ? r : pi == null ? null : nominal(r, pi));
+      const mensal = () => (st.base === "ultimo" ? R.ult_rend : media12);
+      const precoModelo = (Dm, spread, g) => {
+        const b = base(ntnbHoje, piHoje);
+        if (Dm == null || b == null) return null;
+        const k = b + spread;
+        return k > g ? (Dm * 12 * (1 + g / 100)) / ((k - g) / 100) : null;
+      };
+      const spreadImplicito = (Dm, P, g, r, pi) => { const b = base(r, pi); return Dm != null && P && b != null && g != null ? ((Dm * 12 * (1 + g / 100)) / P) * 100 + g - b : null; };
+      const entrada = (id, v) => `<input type="number" id="${id}" value="${v}" step="0.25" style="width:72px;background:var(--painel-2);color:var(--texto-forte);border:1px solid var(--borda);font-family:inherit;padding:2px 4px">`;
+      const pp = (v) => (v == null ? "—" : `${num(v, 2)} p.p.`);
+      const dif = (m) => (m != null && preco ? (m / preco - 1) * 100 : null);
+      const ntnbTxt = NL ? `${esc(NL.titulo || "Tesouro IPCA+")} ${(NL.vencimento || "").slice(0, 4)} (sem cupom), curva oficial de ${dataBR(NL.data)}` : "";
+
+      area().innerHTML = `<div class="grade">
+        <div class="painel" data-info="fii_valuation"><h2>Modelo de dividendos (Gordon)</h2>
+          ${seletor("val-modo", [["real", "Real"], ["nominal", "Nominal"]], st.modo)}
+          ${seletor("val-base", [["ultimo", "Último rendimento × 12"], ["media", "Média de 12 meses × 12"]], st.base)}
+          <div style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 8px">
+            <label class="sub">Yield acima da NTN-B (p.p.) ${entrada("val-spread", st.spread)}</label>
+            <label class="sub"><span id="val-g-rot"></span> ${entrada("val-g", st.g[st.modo])}</label></div>
+          <div class="rolagem" id="val-res"></div>
+          <div class="nota" id="val-nota"></div></div>
+        <div class="painel" data-info="fii_valuation_hist"><h2 id="val-hist-tit"></h2>
+          <div class="grafico" id="val-hist"></div>
+          <div class="nota" id="val-hist-nota"></div></div>
+        <div class="painel largo" data-info="fii_valuation"><h2 id="val-sens-tit"></h2>
+          <div class="rolagem" id="val-sens"></div>
+          <div class="nota">Preço pelo modelo (R$/cota) e diferença para a cotação de ${dataBR(f.preco.data)} (R$ ${num(preco, 2)}). Linhas: yield acima da NTN-B;
+            colunas: crescimento do dividendo ao ano. Contorno: premissas escolhidas. "—": retorno exigido menor ou igual ao crescimento (o modelo não vale).</div></div>
+      </div>`;
+
+      const desenharVal = () => {
+        const real = st.modo === "real", g = st.g[st.modo];
+        document.getElementById("val-g-rot").textContent = real ? "Crescimento real do dividendo (% ao ano)" : "Crescimento nominal do dividendo (% ao ano)";
+        document.getElementById("val-g").value = g;
+        const Dm = mensal(), P = precoModelo(Dm, st.spread, g), b = base(ntnbHoje, piHoje), k = b != null ? b + st.spread : null;
+        const impl = spreadImplicito(Dm, preco, g, ntnbHoje, piHoje);
+        const repasse = piHoje ? ((1 + g / 100) * (1 + piHoje / 100) - 1) / (piHoje / 100) * 100 : null;  // repasse da inflação equivalente ao crescimento real
+        const l = (a, v, c = "") => `<tr><td style="text-align:left;white-space:normal" class="sub">${a}</td><td style="color:var(--texto-forte)">${v}</td><td style="text-align:left;white-space:normal" class="sub">${c}</td></tr>`;
+        document.getElementById("val-res").innerHTML = tabela([["", true], [""], ["", true]], [
+          l("Rendimento mensal usado", Dm != null ? `R$ ${num(Dm, 4)}` : "—", st.base === "ultimo" ? (ultRend ? `último aviso, data-com ${dataBR(ultRend[0])}` : "") : "média dos 12 meses de data-com"),
+          l("Dividendo do próximo ano (D1)", Dm != null ? `R$ ${num(Dm * 12 * (1 + g / 100), 2)}` : "—", `× 12 × (1 + ${num(g, 2)}%)${real ? ", em reais de hoje" : ""}`),
+          l("NTN-B mais longa sem cupom (taxa real)", pctPronto(ntnbHoje, 2), ntnbTxt),
+          l("IPCA esperado em 12 meses (Focus)", pctPronto(piHoje, 2), `${focusHoje ? mesBR(`${focusHoje[0]}-01`) : ""}${real ? " · não entra na conta real; só traduz o crescimento em repasse" : ""}`),
+          ...(real ? [] : [l("NTN-B em termos nominais", pctPronto(b, 2), "(1 + taxa real) × (1 + IPCA esperado) − 1")]),
+          l(`Retorno exigido (k${real ? ", real" : ", nominal"})`, pctPronto(k, 2), `NTN-B${real ? "" : " nominal"} + ${pp(st.spread)}`),
+          l(`Crescimento do dividendo (g${real ? ", real" : ", nominal"})`, pctPronto(g, 2),
+            real && repasse != null ? `equivale a repasse de ${num(repasse, 0)}% do IPCA esperado` : !real && piHoje ? `repasse de ${num((g / piHoje) * 100, 0)}% do IPCA esperado` : ""),
+          l("Preço pelo modelo", P != null ? `R$ ${num(P, 2)}` : "—", P != null ? "D1 ÷ (k − g)" : "k menor ou igual a g: o modelo não vale"),
+          l("Cotação", preco != null ? `R$ ${num(preco, 2)}` : "—", `B3, ${dataBR(f.preco.data)}`),
+          l("Modelo ÷ cotação − 1", dif(P) != null ? `${num(dif(P), 1)}%` : "—", ""),
+          l("Yield acima da NTN-B implícito na cotação", pp(impl), `com crescimento ${real ? "real" : "nominal"} de ${num(g, 2)}% ao ano`)]);
+        document.getElementById("val-nota").innerHTML = `Cálculo do site com as premissas escolhidas: preço implícito pelo modelo, não preço-alvo nem recomendação.
+          ${real ? "Real: tudo em reais de hoje; crescimento 0% = aluguéis corrigidos integralmente pela inflação, negativo = repasse parcial (vacância, revisionais, reajuste incompleto)."
+            : "Nominal: NTN-B corrigida pelo IPCA esperado de 12 meses (Focus), suposto para sempre; o yield acima da NTN-B entra somado ao nominal, sem correção pela inflação."}
+          Padrão do yield acima da NTN-B: mediana do setor (${esc(S.setor || "")}) do DY 12m − NTN-B.`;
+        // sensibilidade
+        const spreads = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4];
+        if (!spreads.includes(st.spread)) spreads.push(st.spread);
+        const gs = real ? [-2, -1.5, -1, -0.5, 0, 0.5, 1] : [0, 1, 2, 3, 4, 5, 6];
+        if (!gs.includes(g)) gs.push(g);
+        spreads.sort((a, c) => a - c); gs.sort((a, c) => a - c);
+        const cel = (s, gg) => {
+          const p = precoModelo(Dm, s, gg), d = dif(p), sel = s === st.spread && gg === g;
+          return `<td style="${sel ? "outline:1px solid var(--ambar);" : ""}${p == null ? "" : `background:rgba(${d >= 0 ? "63,185,80" : "248,81,73"},${Math.min(0.28, Math.abs(d) / 150).toFixed(3)})`}">${p == null ? '<span class="sub">—</span>'
+            : `R$ ${num(p, 2)}<div class="sub" style="font-size:10px">${d >= 0 ? "+" : ""}${num(d, 0)}%</div>`}</td>`;
+        };
+        document.getElementById("val-sens-tit").textContent = `Sensibilidade: crescimento ${real ? "real" : "nominal"} do dividendo × yield acima da NTN-B`;
+        document.getElementById("val-sens").innerHTML = `<table class="tabela"><tr><th style="text-align:left">Yield acima da NTN-B ↓ · crescimento ${real ? "real" : "nominal"} →</th>${gs.map((x) => `<th>${num(x, 2)}%</th>`).join("")}</tr>
+          ${spreads.map((s) => `<tr><td style="text-align:left">${pp(s)}</td>${gs.map((x) => cel(s, x)).join("")}</tr>`).join("")}</table>`;
+        // histórico do yield implícito (média de 12 meses; real: crescimento real 0%; nominal: crescimento = IPCA esperado do mês)
+        document.getElementById("val-hist-tit").textContent = real ? "Yield acima da NTN-B implícito na cotação (real, crescimento real 0%)"
+          : "Yield acima da NTN-B implícito na cotação (nominal, crescimento = IPCA esperado de cada mês)";
+        document.getElementById("val-hist-nota").textContent = `Para cada mês: o yield acima da NTN-B que faz o modelo dar a cotação do fim do mês, com a média mensal dos rendimentos
+          de 12 meses (sem os picos dos extraordinários) e a NTN-B mais longa sem cupom com taxa no fim do mês${real ? "" : ", corrigida pelo IPCA esperado (Focus) daquele mês"}.
+          Cotação semanal da Yahoo (não oficial). Linha tracejada: o yield escolhido.`;
+        limparGraficos();
+        const serie = meses.map((m) => {
+          const Dmes = meses.filter((x) => x <= m && x > umAno(m)).length >= 10 ? soma12(m) / 12 : null;  // média de 12 meses: sem picos dos extraordinários
+          return [`${m}-01`, spreadImplicito(Dmes, precoNoMes(m), real ? 0 : focusPorMes[m], ntnbPorMes[m], focusPorMes[m])];
+        }).filter(([, v]) => v != null && isFinite(v));
+        grafico(document.getElementById("val-hist"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "pctPronto", series: [
+          { nome: "Yield acima da NTN-B implícito", valores: serie, tipo: "line", cor: COR.ambar },
+          { nome: "Escolhido", valores: serie.map(([d]) => [d, st.spread]), tipo: "line", tracejado: true, cor: COR.cinza }] });
+      };
+      aoEscolher("val-modo", (k) => { st.modo = k; desenharVal(); });
+      aoEscolher("val-base", (k) => { st.base = k; desenharVal(); });
+      ["val-spread", "val-g"].forEach((id) => document.getElementById(id).addEventListener("change", (ev) => {
+        const v = Number(String(ev.target.value).replace(",", "."));
+        if (!isFinite(v)) return;
+        if (id === "val-spread") st.spread = v; else st.g[st.modo] = v;
+        desenharVal();
+      }));
+      desenharVal();
     },
     carteira: () => {
       const CT = f.carteira || { outros_imoveis: [], terrenos: [], movimentos: [], laudos_sem_par: [] };
