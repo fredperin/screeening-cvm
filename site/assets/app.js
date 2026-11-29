@@ -1188,6 +1188,14 @@ async function paginaFii(id) {
   const passivoAtivo = M.datas.map((d, i) => [d, M.ativo[i] && M.pl[i] != null ? ((M.ativo[i] - M.pl[i]) / M.ativo[i]) * 100 : null]).filter(([, v]) => v != null);
   const receitaPorData = Object.fromEntries(renda.map((x) => [x.data, x.receita_aluguel]));
   const rsAbl = f.trimestral.map((x) => [x.data, receitaPorData[x.data] && x.area ? (receitaPorData[x.data] * 4) / x.area : null]).filter(([, v]) => v != null);
+  // NOI dos imóveis pelo caixa (aluguel recebido + outras receitas e despesas dos imóveis, sem venda e reavaliação) por m² de área: 4 trimestres ÷ área média
+  const areaPorData = Object.fromEntries(f.trimestral.map((x) => [x.data, x.area]));
+  const noiTri = renda.map((x) => [x.data, x.receita_aluguel_caixa != null && x.recorrente != null ? x.receita_aluguel_caixa + (x.outras_imoveis || 0) : null]);
+  const noiM2 = noiTri.map(([d], i) => {
+    if (i < 3) return [d, null];
+    const q = noiTri.slice(i - 3, i + 1), ar = q.map(([dq]) => areaPorData[dq]);
+    return [d, q.every(([, v]) => v != null) && ar.every((a) => a) ? q.reduce((t, [, v]) => t + v, 0) / (ar.reduce((t, a) => t + a, 0) / 4) : null];
+  }).filter(([, v]) => v != null);
 
   app.innerHTML = `
     <div class="cabecalho"><div><h1>${esc(C.ticker)} · ${esc(C.nome)}</h1>
@@ -1544,6 +1552,10 @@ async function paginaFii(id) {
       const ultS = (s) => (s.length ? s[s.length - 1][1] : null);
       const ip = REF.ipca_mes || [];
       const ipca12 = ip.map(([m], i) => (i >= 11 ? [`${m}-01`, (ip.slice(i - 11, i + 1).reduce((p_, [, x]) => p_ * (1 + x / 100), 1) - 1) * 100] : null)).filter(Boolean);
+      const noiM2Gi = GI ? GI.meses.map((m, i) => { const t_ = (k) => (GI.ativos[k] && GI.ativos[k].total) || [];
+        const x = t_("noi_caixa").slice(Math.max(0, i - 11), i + 1), ab = t_("abl_propria").slice(Math.max(0, i - 11), i + 1);
+        return [`${m}-01`, x.length === 12 && x.every((y) => y != null) && ab.every((y) => y) ? x.reduce((t, y) => t + y, 0) / (ab.reduce((t, y) => t + y, 0) / 12) : null]; })
+        .filter(([, v]) => v != null) : [];
       const fonteG_ = GI ? ` Ocupação, SSR e SSS: planilha de fundamentos da gestora (${esc(GI.gestora)}, data-base ${mesBR(`${GI.data_base}-01`)}).` : "";
 
       const desenhar = (k) => {
@@ -1596,6 +1608,8 @@ async function paginaFii(id) {
               linha("Inadimplência", R.inadimplencia, triS("inadimplencia"), par.mediana_inadimplencia, pct1),
               linha("Receita de aluguel no trimestre", ultS(receitaS), receitaS, null, (v) => (v == null ? "—" : `R$ ${mi(v)} mi`)),
               linha("Receita anualizada por m²", ultS(rsAbl), rsAbl, null, (v) => (v == null ? "—" : `R$ ${num(v, 0)}`)),
+              ...(GI ? [linha("NOI caixa 12 meses por m² de ABL própria (gestora)", ultS(noiM2Gi), noiM2Gi, null, (v) => (v == null ? "—" : `R$ ${num(v, 0)}`), "÷ ABL própria média")]
+                : [linha("NOI dos imóveis por m² (12 meses, pelo caixa)", ultS(noiM2), noiM2, null, (v) => (v == null ? "—" : `R$ ${num(v, 0)}`), "÷ área média")]),
               linha("Receita com contrato vencendo em 12 meses", R.vencendo_12m, serieT("vencendo_12m"), par.mediana_vencendo_12m, pct1),
               linha("Prazo médio dos contratos (aproximado)", wault, null, null, (v) => (v == null ? "—" : `${num(v, 1)} anos`)),
               linha("Imóveis prontos para renda", tri.imoveis, triS("imoveis"), null, (v) => (v == null ? "—" : num(v, 0))),
@@ -1603,11 +1617,12 @@ async function paginaFii(id) {
               ...(ssr.length ? [linha("Aluguel nas mesmas lojas, SSR (gestora)", ultS(ssr), ssr, null, pct1), linha("Vendas nas mesmas lojas, SSS (gestora)", ultS(sss), sss, null, pct1),
                 linha("Custo de ocupação (gestora)", ultS(custo), custo, null, pct1)] : [])],
               `Informe trimestral à CVM (vacância, inadimplência, receita, área, contratos).${fonteG_} Fórmulas no ⓘ.`)}
-            ${painelG("fii-op-rec", "Receita de aluguel no trimestre (R$) e receita anualizada por m² (R$)", "fii_indicadores_op")}
+            ${painelG("fii-op-rec", "Receita de aluguel no trimestre (R$) e, por m² de área, receita anualizada e NOI de 12 meses (R$)", "fii_indicadores_op")}
             ${ssr.length ? painelG("fii-op-ssr", "Aluguel e vendas nas mesmas lojas (SSR, SSS) × IPCA 12 meses (%)", "fii_indicadores_op") : ""}`;
           grafico(document.getElementById("fii-op-rec"), { xTempo: true, eixoEsq: "reais", eixoDir: "inteiro", series: [
             { nome: "Receita de aluguel", valores: receitaS, tipo: "bar", cor: COR.verde },
-            { nome: "Por m² (eixo direito)", valores: rsAbl, tipo: "line", eixo: "dir", cor: COR.ambar }] });
+            { nome: "Receita anualizada por m² (eixo direito)", valores: rsAbl, tipo: "line", eixo: "dir", cor: COR.ambar },
+            ...(GI ? [] : [{ nome: "NOI 12 meses por m² (eixo direito)", valores: noiM2, tipo: "line", eixo: "dir", cor: COR.azul }])] });
           if (ssr.length) grafico(document.getElementById("fii-op-ssr"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "pctPronto", series: [
             { nome: "SSR", valores: ssr, tipo: "line", cor: COR.ambar }, { nome: "SSS", valores: sss, tipo: "line", cor: COR.azul },
             { nome: "IPCA 12 meses", valores: ipca12.filter(([d]) => d >= ssr[0][0]), tipo: "line", tracejado: true, cor: COR.cinza }] });
@@ -1793,13 +1808,16 @@ async function paginaFii(id) {
               .map(([r_, k]) => { const a_ = somaJan(tG(k), L_), b_ = somaJan(tG(k), L_ - 12);
                 return `<tr${/^NOI/.test(r_) ? ' class="subtotal"' : ""}><td style="text-align:left">${r_}</td><td>${mi_(a_)}</td><td class="sub">${mi_(b_)}</td><td class="sub">${varPct(a_, b_)}</td></tr>`; }))}</div>
             <div class="rolagem">${tabAtivo(["Indicadores da carteira", `${mesG(GC.meses[L_])}`, "12 meses antes", "Média de 12 meses"],
-              [["Receita de locação por m²", "receita_locacao_m2", "m2"], ["NOI caixa por m²", "noi_m2_caixa", "m2"], ["Vendas por m²", "vendas_m2", "m2"], ["Taxa de ocupação", "ocupacao"],
+              [["Receita de locação por m²", "receita_locacao_m2", "m2"], ["NOI caixa por m² (no mês)", "noi_m2_caixa", "m2"], ["Vendas por m²", "vendas_m2", "m2"], ["Taxa de ocupação", "ocupacao"],
                ["Aluguel nas mesmas lojas (SSR, ano contra ano)", "ssr"], ["Vendas nas mesmas lojas (SSS, ano contra ano)", "sss"], ["Inadimplência líquida", "inadimplencia"],
                ["Custo de ocupação", "custo_ocupacao"], ["Desconto concedido", "desconto"]]
               .map(([r_, k, u]) => { const s_ = tG(k), fm = u ? (v) => (v == null ? "—" : `R$ ${num(v, 2)}`) : (v) => pctG(v, 1);
                 return `<tr><td style="text-align:left">${r_}</td><td>${fm(s_[L_])}</td><td class="sub">${fm(L_ >= 12 ? s_[L_ - 12] : null)}</td><td class="sub">${fm(media12G(s_))}</td></tr>`; }))}</div>
             <div class="nota">${fonteG(GC)} Linha "Total" da planilha: valores em R$ na participação do fundo; por m², ocupação, SSR e SSS ponderados como a gestora calcula. 12 meses = soma dos
-              12 últimos meses (cálculo do site). Cap rate do laudo da carteira: ${laudoPart ? pctG(noiPartOk / laudoPart, 1) : "—"} (NOI caixa 12m ÷ laudo, ambos na participação, sem os ativos com ⚠; cálculo do site).</div></div>
+              12 últimos meses (cálculo do site). NOI 12 meses por m² de ABL própria: ${(() => { const n12 = somaJan(tG("noi_caixa"), L_), ab = tG("abl_propria").slice(L_ - 11, L_ + 1).filter((y) => y);
+              const n0 = somaJan(tG("noi_caixa"), L_ - 12), ab0 = tG("abl_propria").slice(Math.max(0, L_ - 23), L_ - 11).filter((y) => y);
+              const v = n12 != null && ab.length === 12 ? n12 / (ab.reduce((t, y) => t + y, 0) / 12) : null, v0 = n0 != null && ab0.length === 12 ? n0 / (ab0.reduce((t, y) => t + y, 0) / 12) : null;
+              return v == null ? "—" : `R$ ${num(v, 0)}${v0 ? ` (12 meses antes: R$ ${num(v0, 0)}, ${varPct(v, v0)})` : ""}`; })()} (soma de 12 meses ÷ ABL própria média; cálculo do site). Cap rate do laudo da carteira: ${laudoPart ? pctG(noiPartOk / laudoPart, 1) : "—"} (NOI caixa 12m ÷ laudo, ambos na participação, sem os ativos com ⚠; cálculo do site).</div></div>
           ${painelG("tot-noi", "NOI caixa da carteira: soma de 12 meses (R$, na participação do fundo) e NOI por m² (R$)", "fii_gestora")}
           ${painelG("tot-m2", "Receita de locação por m² (R$) e SSR × IPCA 12 meses (%)", "fii_gestora")}
           ${painelG("tot-ocup", "Taxa de ocupação e inadimplência líquida da carteira (%)", "fii_gestora")}
@@ -1808,9 +1826,11 @@ async function paginaFii(id) {
           if (!GC) return;
           const serT = (k, mult = 1) => GC.meses.map((m, i) => [`${m}-01`, tG(k)[i] != null ? tG(k)[i] * mult : null]).filter(([, v]) => v != null);
           const noi12 = GC.meses.map((m, i) => [`${m}-01`, somaJan(tG("noi_caixa"), i)]).filter(([, v]) => v != null);
+          const noiM2G = GC.meses.map((m, i) => { const n12 = somaJan(tG("noi_caixa"), i), ab = tG("abl_propria").slice(Math.max(0, i - 11), i + 1).filter((y) => y);
+            return [`${m}-01`, n12 != null && ab.length === 12 ? n12 / (ab.reduce((t, y) => t + y, 0) / 12) : null]; }).filter(([, v]) => v != null);
           grafico(document.getElementById("tot-noi"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "reais", eixoDir: "preco", series: [
             { nome: "NOI caixa, soma de 12 meses", valores: noi12, tipo: "line", cor: COR.verde },
-            { nome: "NOI caixa por m² no mês (eixo direito)", valores: serT("noi_m2_caixa"), tipo: "bar", eixo: "dir", cor: COR.azul }] });
+            { nome: "NOI 12 meses por m² de ABL própria (eixo direito)", valores: noiM2G, tipo: "line", eixo: "dir", cor: COR.azul }] });
           const ssr = serT("ssr", 100);
           grafico(document.getElementById("tot-m2"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "preco", eixoDir: "pctPronto", series: [
             { nome: "Receita de locação por m²", valores: serT("receita_locacao_m2"), tipo: "bar", cor: COR.azul },
@@ -1826,6 +1846,8 @@ async function paginaFii(id) {
             kv("Área (ABL)", tri.area != null ? `${num(tri.area / 1000, 0)} mil m²` : "—"),
             kv(`Vacância física${vacAviso ? " ⚠" : ""}`, pctPronto(R.vacancia, 1), gOcup != null ? `ocupação informada pela gestora: ${pctG(gOcup, 1)}` : ""),
             kv("Inadimplência", pctPronto(R.inadimplencia, 1)),
+            ...(GC ? [] : [kv("NOI dos imóveis por m² (12 meses)", noiM2.length ? `R$ ${num(noiM2[noiM2.length - 1][1], 0)}` : "—",
+              noiM2.length > 4 ? `R$ ${num(noiM2[noiM2.length - 5][1], 0)} um ano antes · pelo caixa ÷ área média (cálculo do site)` : "pelo caixa ÷ área média (cálculo do site)")]),
             kv("Maior imóvel · 5 maiores", `${pctPronto(ordenados[0] && ordenados[0].receita, 1)} · ${pctPronto(top5, 1)}`, ordenados[0] ? `da receita (${esc(ordenados[0].nome)})` : ""),
             kv("Estados", `${ufs.filter(([u]) => u !== "Não identificado").length}`, ufs.slice(0, 3).map(([u, v]) => `${esc(u)} ${num(v, 0)}%`).join(" · ")),
             kv("Receita com contrato vencendo em 12 meses", pctPronto(v12, 1), K.data ? `informe de ${triBR(K.data)}` : ""),

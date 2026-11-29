@@ -1129,6 +1129,10 @@ window.EXPLICATIVOS = {
     titulo: "Indicadores operacionais",
     html: `<ul><li><b>Vacância física</b>: média ponderada pela área dos imóveis prontos; <b>inadimplência</b>: ponderada pela receita (informe trimestral).</li>
       <li><b>Receita de aluguel</b> do trimestre (competência) e <b>por m²</b> = receita × 4 ÷ área.</li>
+      <li><b>NOI por m²</b> (para comparar períodos com números diferentes de imóveis): pela CVM, NOI dos imóveis de 4 trimestres pelo caixa (aluguel recebido + outras
+        receitas e despesas dos imóveis, sem venda e reavaliação) ÷ área média dos 4 trimestres; com planilha da gestora, NOI caixa de 12 meses na participação ÷ ABL
+        própria média dos 12 meses. Cálculos do site. Em fundos com participação parcial nos imóveis (shoppings), a área informada à CVM é a total do imóvel, por isso
+        nesses fundos vale a conta da gestora.</li>
       <li><b>Receita vencendo em 12 meses</b> e <b>prazo médio dos contratos</b> (aproximado pelo meio de cada faixa de vencimento; acima de 36 meses conta como 36).</li>
       <li>Nos fundos com planilha de fundamentos da gestora: <b>ocupação</b>, <b>SSR</b> (aluguel nas mesmas lojas), <b>SSS</b> (vendas nas mesmas lojas) e <b>custo de ocupação</b>,
         como na planilha; SSR e SSS comparados com o IPCA de 12 meses.</li></ul>

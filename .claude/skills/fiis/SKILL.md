@@ -159,6 +159,9 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   NOI caixa e competência e vendas de 12 meses × 12 anteriores (linha "Total" da planilha, já na participação), receita de locação/m², NOI/m²,
   vendas/m², ocupação, SSR e SSS (ano contra ano), inadimplência, custo de ocupação e cap rate do laudo da carteira; gráficos de NOI 12m e
   NOI/m², receita/m² e SSR × IPCA, ocupação e inadimplência. Depois, a parte "Pelos informes à CVM".
+  **NOI por m²** (pedido de 2026-11-29, comparar períodos com números diferentes de ativos): pela CVM = (aluguel caixa + outras dos imóveis) de
+  4 trimestres ÷ área média (Indicadores operacionais e Carteira); com planilha da gestora = NOI caixa 12m na participação ÷ ABL própria média de
+  12 meses (substitui a conta da CVM, que nos shoppings mistura área total com receita da participação: VISC11 R$ 245 × R$ 1.279).
   Vencimento dos contratos na Visão geral agrupado por ano (faixas de 3 meses somadas pelo ano em que terminam; último ano "até mês" e
   "mês/aa em diante"). Valuation = **sempre nominal** (pedido do usuário), tabela de 6 linhas com o
   IPCA esperado do Focus; gráfico, sensibilidade e dispersão do setor. Demonstrativos = **informe trimestral estruturado da CVM**
