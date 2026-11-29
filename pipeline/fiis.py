@@ -545,6 +545,12 @@ CAP_FAIXA = (3, 25)         # cap rate implícito plausível (%); fora disso o n
 M2_FAIXA = (200, 30000)     # preço implícito por m² plausível (R$)
 
 
+def _ativo_divida(comp):
+    """Ativo total (soma dos itens do ativo) e dívida (obrigações por aquisição de imóveis + securitização de recebíveis)."""
+    divida = sum(v for k, v in comp["passivo"] if k in ("Obrigações por aquisição de imóveis", "Obrigações de securitização de recebíveis"))
+    return sum(dict(comp["ativo"]).values()), divida
+
+
 def precificacao(comp, preco, cotas, renda, area):
     """Quanto o preço da cota paga pelos imóveis prontos para renda (cálculo do site, aproximado):
     valor de mercado + passivo − ativos que não são imóveis (caixa, títulos, cotas de FII, recebíveis) − participação em SPEs −
@@ -563,8 +569,7 @@ def precificacao(comp, preco, cotas, renda, area):
     implicito = vm + passivo - nao_imob - spe - outros
     ult = renda[-1] if renda else {}
     receita_anual = ult["receita_aluguel"] * 4 if ult.get("receita_aluguel") else None
-    ativo_total = sum(a.values())
-    divida = sum(v for k, v in comp["passivo"] if k in ("Obrigações por aquisição de imóveis", "Obrigações de securitização de recebíveis"))
+    ativo_total, divida = _ativo_divida(comp)
     ok = implicito > 0 and laudo > 0
     cap_i = receita_anual / implicito * 100 if ok and receita_anual else None
     m2_i = implicito / area if ok and area else None
@@ -592,6 +597,112 @@ def precificacao(comp, preco, cotas, renda, area):
             "m2_implicito": _r(m2_i, 0), "m2_laudo": _r(laudo / area, 0) if ok and area else None,
             "passivo_ativo": _r(passivo / ativo_total * 100, 2) if ativo_total else None,
             "divida_ativo": _r(divida / ativo_total * 100, 2) if ativo_total else None, "divida": _r(divida, 0)}
+
+
+VENC_12M = ("Ate_3Meses", "3a6Meses", "6a9Meses", "9a12Meses")  # faixas de vencimento dos contratos até 12 meses
+CAMPOS_TRI = ("pvp", "dy12", "spread", "cap_implicito", "cobertura", "vencendo_12m", "divida_ativo", "passivo_ativo", "vacancia")
+FIM_TRIMESTRE = {"03": "31", "06": "30", "09": "30", "12": "31"}
+MIN_FUNDOS_MEDIANA = 3      # mediana do setor num trimestre só com ao menos 3 fundos com o número
+
+
+def _janela_completa(janela, ano, mes, lacuna_max):
+    """Rendimentos dos 12 meses sem lacuna maior que a habitual do fundo (lacuna_max meses): a série antiga da Yahoo tem meses
+    faltando em vários fundos, e sem esta checagem o DY do trimestre sairia baixo ou zero."""
+    if not janela:
+        return False
+    n = lambda d: int(d[:4]) * 12 + int(d[5:7])  # noqa: E731
+    fim = ano * 12 + mes
+    meses = sorted({n(r[0]) for r in janela})
+    pontos = [fim - 12] + meses + [fim + 1]
+    return all(b - a <= lacuna_max for a, b in zip(pontos, pontos[1:]))
+
+
+def _lacuna_habitual(rend):
+    """Intervalo habitual entre pagamentos (mediana, em meses): fundo mensal aceita até 2 meses sem data-com; semestral, até 6."""
+    meses = sorted({int(r[0][:4]) * 12 + int(r[0][5:7]) for r in rend})
+    gaps = [b - a for a, b in zip(meses, meses[1:])]
+    return 2 if gaps and statistics.median(gaps) < 3 else 6
+
+
+def indicadores_trimestrais(renda, tri, ap, mensal, cpl, cotacao, rendimentos, ntnb5):
+    """Indicadores no fim de cada trimestre, para a faixa de 5 anos, a tendência e as medianas do setor no tempo (Resumo do fundo).
+    Mesmas fórmulas dos números de hoje: P/VP e DY 12m com a cotação da última semana do trimestre (série semanal da Yahoo, não
+    oficial: o arquivo da B3 só é guardado para o último mês), spread = DY 12m − NTN-B ~5 anos do fim do mês, cap rate implícito
+    e dívida ÷ ativo pela mesma conta de precificacao com o informe mensal do fim do trimestre, cobertura = resultado ÷ rendimentos
+    declarados nos 4 trimestres (informe trimestral), receita vencendo em 12 meses = soma das faixas até 12 meses do informe trimestral."""
+    tri_por = {x["data"]: x for x in tri}
+    renda_por = {x["data"]: x for x in renda}
+    datas = sorted(d for d in set(tri_por) | set(renda_por) if d[5:7] in ("03", "06", "09", "12"))
+    if not datas:
+        return None
+    ap_mes = {r["Data_Referencia"][:7]: r for _, r in ap.sort_values("Data_Referencia").iterrows()} if ap is not None and not ap.empty else {}
+    idx_mes = {d[:7]: i for i, d in enumerate(mensal["datas"])}
+    cpl_por = {r["Data_Referencia"]: r for _, r in cpl.iterrows()} if cpl is not None and not cpl.empty else {}
+    ntnb_mes = dict(ntnb5 or [])
+    semanas = list(zip(cotacao.get("datas") or [], cotacao.get("fechamento") or []))
+    rend = sorted(rendimentos or [])
+    lacuna = _lacuna_habitual(rend)
+    renda_ord = [renda_por[d] for d in sorted(renda_por)]
+    out = {k: [] for k in ("datas",) + CAMPOS_TRI}
+    for q in datas:
+        y, m = int(q[:4]), q[5:7]
+        i = idx_mes.get(q[:7])
+        vp = mensal["vp_cota"][i] if i is not None else None
+        cotas = mensal["cotas"][i] if i is not None else None
+        inicio_sem = (date.fromisoformat(q) - timedelta(days=14)).isoformat()
+        precos = [p for d, p in semanas if inicio_sem < d <= q and p]
+        preco = precos[-1] if precos else None
+        corte = f"{y - 1}-{m}-99"
+        janela = [r for r in rend if corte < r[0] <= q]
+        r12 = sum(r[1] for r in janela) if _janela_completa(janela, y, int(m), lacuna) else None
+        dy = r12 / preco * 100 if r12 is not None and preco else None
+        ntnb = ntnb_mes.get(q[:7])
+        linha = ap_mes.get(q[:7])
+        comp = composicao(linha) if linha is not None else None
+        rq = renda_por.get(q)
+        pi = precificacao(comp, preco, cotas, [rq], (tri_por.get(q) or {}).get("area")) if comp and rq else None
+        if comp:
+            at, dv = _ativo_divida(comp)
+            pa, da = (comp["total_passivo"] or 0) / at * 100 if at else None, dv / at * 100 if at else None
+        else:
+            pa = da = None
+        ult4 = [x for x in renda_ord if x["data"] <= q][-4:]
+        cob = None
+        if len(ult4) == 4 and all(x["resultado"] is not None and x["distribuido"] is not None for x in ult4):
+            dist = sum(x["distribuido"] for x in ult4)
+            cob = sum(x["resultado"] for x in ult4) / dist if dist > 0 else None
+        venc = None
+        r = cpl_por.get(q)
+        if r is not None:
+            vals = [_num(pd.Series([r.get(f"Percentual_Vencimento_Receita_FII_Faixa_{k}")])).iloc[0] for k in VENC_12M]
+            todas = [c for c in cpl.columns if c.startswith("Percentual_Vencimento_Receita_FII_Faixa_")]
+            tem = any(pd.notna(_num(pd.Series([r.get(c)])).iloc[0]) and _num(pd.Series([r.get(c)])).iloc[0] > 0 for c in todas)
+            venc = sum(v for v in vals if pd.notna(v)) * 100 if tem else None
+        valores = {"pvp": preco / vp if preco and vp else None, "dy12": dy, "spread": dy - ntnb if dy is not None and ntnb is not None else None,
+                   "cap_implicito": pi["cap_implicito"] if pi and pi["cap_valido"] else None, "cobertura": cob, "vencendo_12m": venc,
+                   "divida_ativo": da, "passivo_ativo": pa, "vacancia": (tri_por.get(q) or {}).get("vacancia_fisica")}
+        fim = f"{q[:8]}{FIM_TRIMESTRE[m]}"  # alguns informes trazem 30/03 em vez de 31/03: a data do trimestre fica padronizada
+        if out["datas"] and out["datas"][-1] == fim:
+            for k in ("datas",) + CAMPOS_TRI:
+                out[k].pop()
+        out["datas"].append(fim)
+        for k in CAMPOS_TRI:
+            out[k].append(_r(valores[k], 4 if k in ("pvp", "cobertura") else 2))
+    return out
+
+
+def medianas_trimestrais(series):
+    """Mediana do setor em cada trimestre, só com ao menos MIN_FUNDOS_MEDIANA fundos com o número."""
+    datas = sorted({d for s in series for d in s["datas"]})
+    out = {"datas": datas}
+    for k in CAMPOS_TRI:
+        por = {}
+        for s in series:
+            for d, v in zip(s["datas"], s[k]):
+                if v is not None:
+                    por.setdefault(d, []).append(v)
+        out[k] = [_mediana(por[d]) if len(por.get(d, [])) >= MIN_FUNDOS_MEDIANA else None for d in datas]
+    return out
 
 
 # ---------------- histórico: acontecimentos do fundo mês a mês ----------------
@@ -1048,6 +1159,7 @@ def gerar():
     oficiais = rendimentos_oficiais(universo, documentos, falhas)
     ntnb = ntnb_5_anos()
     cfg_setores = carregar_setores()
+    referencias = referencias_mercado()
 
     # ---------------- cada fundo ----------------
     DIR_FUNDOS.mkdir(parents=True, exist_ok=True)
@@ -1060,6 +1172,8 @@ def gerar():
     inq_por = dict(tuple(inq.groupby("CNPJ_Fundo_Classe"))) if not inq.empty else {}
     res_por = dict(tuple(tri["resultado_contabil_financeiro"].groupby("CNPJ_Fundo_Classe"))) if not tri["resultado_contabil_financeiro"].empty else {}
     cpl_por = dict(tuple(tri["complemento"].groupby("CNPJ_Fundo_Classe"))) if not tri["complemento"].empty else {}
+    ap_por = dict(tuple(ap.groupby("CNPJ_Fundo_Classe")))
+    series_setor = {}  # indicadores trimestrais de cada fundo, para as medianas do setor no tempo
     agrupar = lambda d: dict(tuple(d.groupby("CNPJ_Fundo_Classe"))) if not d.empty else {}  # noqa: E731
     anual_hist = agrupar(anual["complemento"])
     anual_por = {c: x.sort_values("Data_Referencia").iloc[-1] for c, x in anual_hist.items()}
@@ -1072,11 +1186,16 @@ def gerar():
             fundo, linha = montar_fundo(cnpj, ticker, cad.loc[cnpj], mandato_tri.get(cnpj), comp_por[cnpj], ap_ult.loc[cnpj],
                                         im_por[cnpj], inq_por.get(cnpj), negocios.get(ticker), mercado_yahoo.get(ticker) or ({}, []), oficiais.get(ticker), hoje_iso,
                                         res_por.get(cnpj), cpl_por.get(cnpj), ntnb, cfg_setores, anual_por.get(cnpj),
-                                        {k: v.get(cnpj) for k, v in cart_src.items()})
+                                        {k: v.get(cnpj) for k, v in cart_src.items()}, ap_por.get(cnpj), referencias["ntnb5"])
         except Exception as e:  # noqa: BLE001 — um fundo com problema não derruba os outros
             falhas.append(sem_segredos(f"{ticker}: {e!r}")[:300])
             continue
         fundo["documentos"] = documentos.get(cnpj) or []
+        if fundo.get("indicadores_tri"):
+            s_tri = dict(fundo["indicadores_tri"])
+            if linha["aviso_vacancia"]:  # vacância marcada fica fora das medianas, como nas de hoje
+                s_tri["vacancia"] = [None] * len(s_tri["datas"])
+            series_setor.setdefault(linha["setor"], []).append(s_tri)
         fundo["historico"] = historico_fundo(cnpj, fundo, {k: v.get(cnpj) for k, v in hist_cvm.items()}, comp_por[cnpj])
         if fundo.get("acompanhado"):  # leitura mensal dos relatórios gerenciais, escrita com IA no chat (secoes/fiis/acompanhamento)
             from pipeline.fiis_resumos import carregar_acompanhamento
@@ -1104,7 +1223,9 @@ def gerar():
         por_setor.setdefault(f["setor"], []).append(f)
     setores = [{"setor": s, "fundos": len(fs), "pl": sum(f["pl"] or 0 for f in fs),
                 **{f"mediana_{k}": _mediana([f[k] for f in fs if not (k == "vacancia" and f["aviso_vacancia"])])
-                   for k in ("pvp", "dy12", "vacancia", "inadimplencia", "cap_implicito", "cap_laudo", "m2_implicito", "passivo_ativo")}}
+                   for k in ("pvp", "dy12", "vacancia", "inadimplencia", "cap_implicito", "cap_laudo", "m2_implicito", "passivo_ativo",
+                             "spread", "cobertura", "vencendo_12m", "divida_ativo")},
+                "historico": medianas_trimestrais(series_setor.get(s, []))}
                for s, fs in sorted(por_setor.items(), key=lambda x: -sum(f["pl"] or 0 for f in x[1]))]
     dy_med = _mediana([f["dy12"] for f in fundos])
     saida = {
@@ -1117,7 +1238,7 @@ def gerar():
                     "mediana_vacancia": _mediana([f["vacancia"] for f in fundos if not f["aviso_vacancia"]]),
                     "media_ponderada_pvp": (sum(f["valor_mercado"] or 0 for f in fundos if f["pvp"]) /
                                             sum(f["pl"] or 0 for f in fundos if f["pvp"])) if any(f["pvp"] for f in fundos) else None},
-        "ntnb": ntnb, "referencias": referencias_mercado(), "spread_dy_ntnb": round(dy_med - ntnb["taxa"], 2) if dy_med is not None and ntnb else None,
+        "ntnb": ntnb, "referencias": referencias, "spread_dy_ntnb": round(dy_med - ntnb["taxa"], 2) if dy_med is not None and ntnb else None,
         "segmentos": por_segmento, "setores": setores, "fundos": fundos, "fora_do_universo": fora, "falhas": falhas,
         "fontes": {"cvm": "CVM — informes mensal e trimestral de FII (dados abertos)",
                    "b3": "B3 — arquivo diário de cotações (COTAHIST)", "fnet": "Fundos.NET (B3) — documentos entregues pela administradora", "yahoo": "Yahoo Finance (cotação semanal e rendimentos, não oficial)"},
@@ -1156,7 +1277,7 @@ def juntar_rendimentos(oficial, yahoo_prov):
     return antes + [[d, v, "fnet", pg] for d, v, pg, _ in oficial["rendimentos"]]
 
 
-def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial, hoje_iso, res=None, cpl=None, ntnb=None, cfg_setores=None, anual=None, cart=None):
+def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial, hoje_iso, res=None, cpl=None, ntnb=None, cfg_setores=None, anual=None, cart=None, ap_hist=None, ntnb5=None):
     cotacao_y, prov_yahoo = yh
     rendimentos = juntar_rendimentos(oficial, prov_yahoo)
     cm = cm[cm["Data_Referencia"] >= f"{INICIO_MENSAL}-01-01"]
@@ -1223,9 +1344,14 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
     comp_fundo = composicao(a)
     preco_imp = precificacao(comp_fundo, preco, cotas, renda, t.get("area"))
     info_setor = ((cfg_setores or {}).get("setores") or {}).get(setor) or {}
+    ind_tri = indicadores_trimestrais(renda, tri, ap_hist, mensal, cpl, cotacao_y, rendimentos, ntnb5)
+    limites = {k: v for k, v in {**((cfg_setores or {}).get("limites_sinais") or {}), **(info_setor.get("limites_sinais") or {})}.items()
+               if not k.startswith("_")}
     fundo = {"gerado_em": hoje_iso, "cadastro": cadastro, "renda": renda, "contratos": contratos(cpl), "precificacao": preco_imp,
              "ntnb": ntnb, "acompanhado": ticker in ((cfg_setores or {}).get("acompanhados") or []), "setor_analise": {"setor": setor, "origem": origem_setor, "o_que_olhar": info_setor.get("o_que_olhar") or [],
-                                             "analises": [x for x in info_setor.get("analises") or [] if x.get("ticker") == ticker]},
+                                             "analises": [x for x in info_setor.get("analises") or [] if x.get("ticker") == ticker],
+                                             "limites_sinais": limites},
+             "indicadores_tri": ind_tri,
  "mensal": mensal, "composicao": comp_fundo, "trimestral": tri,
              "imoveis": imoveis, "imoveis_data": ult_data, "setores_inquilinos": setores, "setores_data": setores_data, "carteira": carteira,
              "preco": {"valor": preco, "data": data_preco, "fonte": fonte_preco,
@@ -1250,6 +1376,13 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
              "vacancia": t.get("vacancia_fisica"), "inadimplencia": t.get("inadimplencia"), "imoveis": t.get("imoveis"), "area": t.get("area"),
              "mes_ref": mensal["datas"][u] if u >= 0 else None, "tri_ref": t.get("data"),
              "aviso_vacancia": any(a["tipo"] == "vacancia_invertida" for a in avisos), "avisos": len(avisos)}
+    # números de hoje que entram nas medianas do setor do Resumo (spread com a NTN-B de hoje; cobertura e receita vencendo do último trimestre)
+    ult_tri = lambda k: next((v for v in reversed((ind_tri or {}).get(k) or []) if v is not None), None)  # noqa: E731
+    linha["spread"] = _r(linha["dy12"] - ntnb["taxa"], 2) if linha["dy12"] is not None and ntnb else None
+    linha["divida_ativo"] = pi.get("divida_ativo")
+    linha["cobertura"] = ult_tri("cobertura")
+    k = contratos(cpl)
+    linha["vencendo_12m"] = _r(sum(v or 0 for f_, v in k["vencimentos"] if f_ in ("até 3 meses", "3 a 6 meses", "6 a 9 meses", "9 a 12 meses")), 2)         if k and k["vencimentos"] else None
     fundo["resumo"] = linha
     return fundo, linha
 

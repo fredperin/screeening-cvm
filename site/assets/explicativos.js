@@ -1110,6 +1110,55 @@ window.EXPLICATIVOS = {
     html: `<p>O objetivo e a política de investimento estão no regulamento (documento em PDF); a leitura por IA será feita depois.
       A última alteração é o documento mais recente do tipo Regulamento ou Instrumento de Alteração do Regulamento entre os ativos no Fundos.NET.</p>`,
   },
+  fii_resumo_situacao: {
+    titulo: "Resumo: situação atual",
+    html: `<p>Cada linha compara o número de hoje com o <b>próprio fundo nos últimos 5 anos</b> (menor e maior valor nos fins de trimestre) e com a
+      <b>mediana dos fundos de tijolo do mesmo setor de análise</b> hoje. A coluna 12 meses mostra os últimos 5 fins de trimestre.</p>
+      <ul><li><b>P/VP</b> = cotação ÷ valor patrimonial da cota do informe mensal. Hoje com a cotação oficial da B3; nos trimestres, com a cotação da última semana
+        do trimestre (Yahoo, não oficial).</li>
+      <li><b>DY 12m</b> = rendimentos por cota com data-com nos 12 meses do calendário até o mês ÷ cotação.</li>
+      <li><b>Spread</b> = DY 12m − taxa real do Tesouro IPCA+ com juros semestrais (NTN-B) de vencimento mais perto de 5 anos (hoje: curva oficial do Tesouro;
+        nos trimestres: taxa do fim do mês).</li>
+      <li><b>Cap rate implícito</b> = receita de aluguel do trimestre × 4 ÷ (valor de mercado + passivo − caixa, títulos, cotas de FII, recebíveis, SPEs e imóveis
+        em obra, à venda ou terrenos). Fica em branco quando a conta perde sentido (veja os avisos em Indicadores).</li>
+      <li><b>Rendimento mensal</b>: último aviso de rendimento; <b>receita de aluguel</b>: informe trimestral à CVM (contábil).</li>
+      <li><b>Resultado ÷ rendimentos</b> = soma do resultado financeiro dos 4 últimos trimestres ÷ soma dos rendimentos declarados nos mesmos trimestres
+        (informe trimestral). Abaixo de 1,0x o fundo distribuiu mais do que gerou no período.</li>
+      <li><b>Vacância física</b>: média ponderada pela área dos imóveis prontos (informe trimestral).</li>
+      <li><b>Receita vencendo em 12 meses</b> = soma das faixas de vencimento dos contratos até 12 meses, em % da receita (informe trimestral).</li>
+      <li><b>Dívida ÷ ativo</b> = (obrigações por aquisição de imóveis + obrigações de securitização de recebíveis) ÷ ativo total (informe mensal).</li></ul>
+      <p>Medianas do setor só com ao menos 3 fundos com o número; vacância marcada com ⚠ fica fora. A leitura (alto, baixo, subindo, caindo) é uma descrição dos
+        números, não recomendação.</p>
+      <p class="sub">Fonte: CVM (informes mensal e trimestral), B3 (cotação de hoje), Fundos.NET (rendimentos), Tesouro (NTN-B) e Yahoo (cotação semanal, não oficial); cálculos do site.</p>`,
+  },
+  fii_resumo_evolucao: {
+    titulo: "Resumo: evolução",
+    html: `<p>Os mesmos indicadores da tabela, trimestre a trimestre, um gráfico embaixo do outro na mesma linha do tempo: assim dá para ver a causa junto do efeito
+      (por exemplo, a receita subindo depois de uma emissão de cotas e das compras feitas com o dinheiro).</p>
+      <ul><li><b>Linha cheia</b>: o fundo. <b>Tracejada</b>: mediana dos fundos de tijolo do mesmo setor em cada trimestre (com ao menos 3 fundos).</li>
+      <li><b>Topo</b>: emissões de cotas (aumento do número de cotas no informe mensal), compras e vendas de imóveis (informe trimestral), as mesmas do Histórico.
+        Passe o mouse num trimestre para ver o que aconteceu nele.</li></ul>
+      <p>Fórmulas no ⓘ da tabela de situação atual. A barra de baixo muda o período (abre nos últimos 5 anos; a série começa no primeiro trimestre com informe trimestral guardado).</p>
+      <p class="sub">Fonte: CVM, Fundos.NET, Tesouro e Yahoo (cotação semanal, não oficial); cálculos do site.</p>`,
+  },
+  fii_resumo_sinais: {
+    titulo: "Resumo: sinais automáticos",
+    html: `<p>Regras simples aplicadas aos mesmos números, para apontar o que está fora do padrão do fundo ou acima dos limites usados para o setor:</p>
+      <ul><li>P/VP fora da faixa de 5 anos; vacância na menor ou na maior marca de 5 anos, ou acima do limite do setor;</li>
+      <li>aumento ou redução do rendimento mensal nos últimos 12 meses (a partir da variação indicada);</li>
+      <li>resultado de 4 trimestres que não cobre os rendimentos declarados;</li>
+      <li>receita de aluguel com variação grande em 12 meses; receita com contrato vencendo em 12 meses acima do limite;</li>
+      <li>dívida ÷ ativo acima do limite ou bem acima da mediana do setor; spread DY − NTN-B abaixo do mínimo.</li></ul>
+      <p>Cores: vermelho = limite rompido ou piora; âmbar = fora do padrão, a acompanhar; verde = melhora ou dentro do limite; cinza = informação.
+        Os limites ficam por setor no arquivo de setores da seção (abordagem do setor na análise) e aparecem embaixo do quadro. É leitura dos dados, não recomendação.</p>`,
+  },
+  fii_resumo_setor: {
+    titulo: "Resumo: posição no setor",
+    html: `<p>P/VP (eixo horizontal) × DY 12m (eixo vertical) de todos os fundos de tijolo do mesmo setor de análise, com o fundo em destaque e as medianas do setor
+      tracejadas. Fundos à direita negociam mais caros em relação ao patrimônio; mais acima pagam mais rendimento em relação à cotação.</p>
+      <p>Cotação oficial da B3, valor patrimonial do último informe mensal e rendimentos dos avisos do Fundos.NET. Fora do gráfico: P/VP acima de 2x ou DY acima de 25%.</p>
+      <p class="sub">Fonte: B3, CVM e Fundos.NET; cálculos do site.</p>`,
+  },
   fii_acompanhamento: {
     titulo: "Acompanhamento",
     html: `<p>Só para os fundos monitorados. Resumo de cada relatório gerencial mensal (desde jan/2022), escrito com IA a partir do texto oficial do

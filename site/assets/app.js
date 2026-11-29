@@ -273,6 +273,7 @@ function dadoMaisRecente(painel) {
       if (!Array.isArray(p) || p[1] == null || p[0] == null) return;
       const d = typeof p[0] === "number" ? new Date(p[0]).toISOString().slice(0, 10) : String(p[0]).slice(0, 10);
       datas.add(d);
+    if (typeof el.csv === "function") { blocos.push(el.csv()); return; }  // gráfico montado à mão que define a própria tabela
       pontos.push([d, p[1]]);
       if (!max || d > max) max = d;
     }));
@@ -1126,7 +1127,223 @@ async function paginaFii(id) {
       </div>`;
     },
     resumo: () => {
-      area().innerHTML = `<div class="grade">${emBreve("Resumo", "Em definição: o conteúdo desta seção será decidido depois de montadas as demais.")}</div>`;
+      // Resumo: situação atual contra o próprio histórico e o setor, evolução com os acontecimentos, sinais automáticos e posição no setor
+      const T = f.indicadores_tri || { datas: [] }, H = par.historico || { datas: [] }, L = S.limites_sinais || {};
+      const ini5 = desde(5), setorNome = S.setor || C.segmento || "setor";
+      const serieT = (k) => T.datas.map((d, i) => [d, T[k] ? T[k][i] : null]).filter(([, v]) => v != null);
+      const serieH = (k) => H.datas.map((d, i) => [d, H[k] ? H[k][i] : null]).filter(([, v]) => v != null);
+      const receitaT = renda.map((x) => [x.data, x.receita_aluguel != null ? x.receita_aluguel / 1e6 : null]).filter(([, v]) => v != null);
+      const rendT = T.datas.map((d) => [d, porMes[d.slice(0, 7)] ?? null]).filter(([, v]) => v != null);
+      const ultimo = (s) => (s.length ? s[s.length - 1][1] : null);
+      const pct1 = (v) => pctPronto(v, 1), pct2 = (v) => pctPronto(v, 2), pp = (v) => (v == null ? "—" : `${num(v, 2)} p.p.`);
+      const IND = [["Preço"],
+        { k: "pvp", nome: "P/VP", hoje: R.pvp, serie: serieT("pvp"), med: par.mediana_pvp, fmt: vezes, tol: 0.02 },
+        { k: "dy12", nome: "DY 12m", hoje: R.dy12, serie: serieT("dy12"), med: par.mediana_dy12, fmt: pct2, tol: 0.2 },
+        { k: "spread", nome: "Spread DY 12m − NTN-B ~5 anos", hoje: R.spread, serie: serieT("spread"), med: par.mediana_spread, fmt: pp, tol: 0.2 },
+        { k: "cap_implicito", nome: "Cap rate implícito", hoje: P.cap_valido ? P.cap_implicito : null, serie: serieT("cap_implicito"), med: par.mediana_cap_implicito, fmt: pct2, tol: 0.2 },
+        ["Renda"],
+        { k: "rend", nome: "Rendimento mensal (R$/cota)", hoje: R.ult_rend, serie: rendT, fmt: (v) => (v == null ? "—" : `R$ ${num(v, 2)}`), tol: 0.01 },
+        { k: "receita", nome: "Receita de aluguel no trimestre (R$ mi)", hoje: ultimo(receitaT), serie: receitaT, fmt: (v) => (v == null ? "—" : num(v, 1)), tol: 0.5 },
+        { k: "cobertura", nome: "Resultado ÷ rendimentos (4 trimestres)", hoje: R.cobertura, serie: serieT("cobertura"), med: par.mediana_cobertura, fmt: vezes, tol: 0.02 },
+        ["Imóveis e risco"],
+        { k: "vacancia", nome: `Vacância física${vacAviso ? " ⚠" : ""}`, hoje: R.vacancia, serie: serieT("vacancia"), med: par.mediana_vacancia, fmt: pct1, tol: 0.5 },
+        { k: "vencendo_12m", nome: "Receita com contrato vencendo em 12 meses", hoje: R.vencendo_12m, serie: serieT("vencendo_12m"), med: par.mediana_vencendo_12m, fmt: pct1, tol: 1 },
+        { k: "divida_ativo", nome: "Dívida ÷ ativo", hoje: R.divida_ativo, serie: serieT("divida_ativo"), med: par.mediana_divida_ativo, fmt: pct1, tol: 0.5 }];
+      // faixa de 5 anos (trimestres + hoje), posição e tendência de 12 meses
+      IND.forEach((x) => {
+        if (Array.isArray(x)) return;
+        const v5 = x.serie.filter(([d]) => d >= ini5).map(([, v]) => v);
+        x.n5 = v5.length;
+        const todos = x.hoje != null ? [...v5, x.hoje] : v5;
+        x.mn = todos.length ? Math.min(...todos) : null; x.mx = todos.length ? Math.max(...todos) : null;
+        x.min5 = v5.length ? Math.min(...v5) : null; x.max5 = v5.length ? Math.max(...v5) : null;
+        x.ult5 = x.serie.slice(-5).map(([, v]) => v);
+        const p = [];
+        x.fora = 0;
+        if (x.hoje != null && v5.length >= 4) {
+          const amp = x.max5 - x.min5 || 1;
+          if (x.hoje < x.min5 - 1e-9) { p.push("abaixo de toda a faixa de 5 anos"); x.fora = -1; }
+          else if (x.hoje > x.max5 + 1e-9) { p.push("acima de toda a faixa de 5 anos"); x.fora = 1; }
+          else if (x.hoje - x.min5 <= amp * 0.1) p.push("perto da mínima de 5 anos");
+          else if (x.max5 - x.hoje <= amp * 0.1) p.push("perto da máxima de 5 anos");
+          else p.push("no meio da faixa de 5 anos");
+        }
+        if (x.hoje != null && x.med != null) {
+          const tol = Math.max(Math.abs(x.med) * 0.05, x.tol);
+          p.push(x.hoje > x.med + tol ? "acima da mediana do setor" : x.hoje < x.med - tol ? "abaixo da mediana do setor" : "perto da mediana do setor");
+        }
+        if (x.ult5.length >= 2) {
+          const d = x.ult5[x.ult5.length - 1] - x.ult5[0];
+          p.push(Math.abs(d) <= x.tol ? "estável em 12 meses" : d > 0 ? "subindo em 12 meses" : "caindo em 12 meses");
+        }
+        x.leitura = p.join(" · ");
+      });
+      const barra = (x) => {
+        if (x.mn == null) return '<span class="sub">—</span>';
+        const W = 150, px = (z) => 6 + ((z - x.mn) / ((x.mx - x.mn) || 1)) * (W - 12);
+        const medX = x.med != null ? px(Math.min(Math.max(x.med, x.mn), x.mx)) : null;
+        const med = medX != null ? `<line x1="${medX}" x2="${medX}" y1="1" y2="15" stroke="${COR.texto}" stroke-width="1.5" opacity="${x.med < x.mn || x.med > x.mx ? 0.35 : 0.9}"/>` : "";
+        const faixa = x.min5 != null ? `<rect x="${px(x.min5)}" y="6" width="${Math.max(2, px(x.max5) - px(x.min5))}" height="4" rx="2" fill="${COR.cinza}" opacity="0.55"/>` : "";
+        const ponto = x.hoje != null ? `<circle cx="${px(x.hoje)}" cy="8" r="4.5" fill="${x.fora ? COR.ambar : COR.azul}"/>` : "";
+        return `<svg width="${W}" height="16" style="vertical-align:middle">${faixa}${med}${ponto}</svg>
+          <div class="sub" style="font-size:10px">${x.min5 != null ? `${x.fmt(x.min5)} a ${x.fmt(x.max5)}` : ""}</div>`;
+      };
+      const spark = (x) => {
+        const v = x.ult5.filter((z) => z != null);
+        if (v.length < 2) return '<span class="sub">—</span>';
+        const a = Math.min(...v), b = Math.max(...v);
+        const pts = v.map((z, i) => `${3 + i * (54 / (v.length - 1))},${13 - ((z - a) / ((b - a) || 1)) * 10}`).join(" ");
+        return `<svg width="60" height="16" style="vertical-align:middle"><polyline points="${pts}" fill="none" stroke="${COR.ambar}" stroke-width="1.5"/></svg>`;
+      };
+      const linhasSit = IND.map((x) => (Array.isArray(x)
+        ? `<tr><td colspan="6" style="text-align:left;color:var(--texto-forte);padding-top:10px">${x[0]}</td></tr>`
+        : `<tr><td style="text-align:left;white-space:normal">${x.nome}</td><td style="color:var(--texto-forte)">${x.fmt(x.hoje)}</td>
+            <td style="text-align:center">${barra(x)}</td><td>${x.med != null ? x.fmt(x.med) : '<span class="sub">—</span>'}</td><td>${spark(x)}</td>
+            <td style="text-align:left;white-space:normal;${x.fora ? "color:var(--ambar)" : ""}" class="${x.fora ? "" : "sub"}">${x.leitura || "—"}</td></tr>`));
+
+      // sinais automáticos (regras simples com os limites do setor em secoes/fiis/setores.json)
+      const ind = Object.fromEntries(IND.filter((x) => !Array.isArray(x)).map((x) => [x.k, x]));
+      const sinais = [];
+      const sinal = (cor, txt) => sinais.push([cor, txt]);
+      const pv = ind.pvp;
+      if (pv.fora) sinal(COR.ambar, `P/VP de ${vezes(pv.hoje)}: ${pv.fora < 0 ? "abaixo" : "acima"} de toda a faixa de 5 anos (${vezes(pv.min5)} a ${vezes(pv.max5)}).`);
+      const vc = ind.vacancia;
+      if (vacAviso) sinal(COR.cinza, "Vacância informada à CVM parece ser a taxa de ocupação (veja o aviso no topo): fica fora dos sinais e das medianas.");
+      else if (vc.hoje != null && vc.n5 >= 4) {
+        if (vc.hoje <= vc.min5 + 1e-9) sinal(COR.verde, `Vacância física de ${pct1(vc.hoje)}: a menor dos últimos 5 anos.`);
+        else if (vc.hoje >= vc.max5 - 1e-9) sinal(COR.vermelho, `Vacância física de ${pct1(vc.hoje)}: a maior dos últimos 5 anos.`);
+      }
+      if (!vacAviso && vc.hoje != null && L.vacancia_max != null && vc.hoje > L.vacancia_max) sinal(COR.vermelho, `Vacância física de ${pct1(vc.hoje)}, acima do limite de ${pct1(L.vacancia_max)} usado para o setor.`);
+      // última mudança do rendimento nos últimos 12 meses
+      const ult12 = meses.length ? meses.filter((m) => m > umAno(meses[meses.length - 1])) : [];
+      for (let i = ult12.length - 1; i > 0 && L.rendimento_variacao != null; i--) {
+        const a = porMes[ult12[i - 1]], b = porMes[ult12[i]], v = a ? (b / a - 1) * 100 : 0;
+        if (Math.abs(v) >= L.rendimento_variacao) {
+          sinal(i === ult12.length - 1 ? (v > 0 ? COR.verde : COR.vermelho) : COR.cinza,
+            `Rendimento ${v > 0 ? "aumentado" : "reduzido"} de R$ ${num(a, 2)} para R$ ${num(b, 2)} por cota (${num(v, 1)}%, data-com em ${mesBR(`${ult12[i]}-01`)}).`);
+          break;
+        }
+      }
+      const cb = ind.cobertura;
+      if (cb.hoje != null && L.cobertura_min != null) sinal(cb.hoje < L.cobertura_min ? COR.vermelho : COR.verde,
+        cb.hoje < L.cobertura_min ? `Resultado dos últimos 4 trimestres cobre ${vezes(cb.hoje)} dos rendimentos declarados: o fundo distribuiu mais do que gerou.`
+          : `Resultado dos últimos 4 trimestres cobre ${vezes(cb.hoje)} dos rendimentos declarados.`);
+      const rc = receitaT.length >= 5 && receitaT[receitaT.length - 5][1] ? (receitaT[receitaT.length - 1][1] / receitaT[receitaT.length - 5][1] - 1) * 100 : null;
+      if (rc != null && L.receita_variacao != null && Math.abs(rc) >= L.receita_variacao) sinal(rc > 0 ? COR.verde : COR.vermelho,
+        `Receita de aluguel ${rc > 0 ? "+" : ""}${num(rc, 0)}% em 12 meses (${triBR(receitaT[receitaT.length - 5][0])} → ${triBR(receitaT[receitaT.length - 1][0])}).`);
+      const vn = ind.vencendo_12m, ate3 = (K.vencimentos.find(([k]) => k === "até 3 meses") || [])[1];
+      if (vn.hoje != null && L.vencendo_12m_max != null && vn.hoje > L.vencendo_12m_max) sinal(COR.ambar,
+        `${pct1(vn.hoje)} da receita tem contrato vencendo em 12 meses${ate3 != null ? ` (${pct1(ate3)} em até 3 meses)` : ""}, acima de ${pct1(L.vencendo_12m_max)}.`);
+      const dv = ind.divida_ativo;
+      if (dv.hoje != null && L.divida_ativo_max != null && dv.hoje > L.divida_ativo_max) sinal(COR.vermelho, `Dívida de ${pct1(dv.hoje)} do ativo, acima do limite de ${pct1(L.divida_ativo_max)} usado para o setor.`);
+      else if (dv.hoje != null && dv.med != null && dv.hoje > Math.max(dv.med * 2, dv.med + 2)) sinal(COR.ambar, `Dívida de ${pct1(dv.hoje)} do ativo, bem acima da mediana do setor (${pct1(dv.med)}).`);
+      const sp = ind.spread;
+      if (sp.hoje != null && L.spread_min != null && sp.hoje < L.spread_min) sinal(COR.ambar, `Spread DY − NTN-B de ${pp(sp.hoje)}, abaixo de ${pp(L.spread_min)}${sp.med != null ? ` (mediana do setor: ${pp(sp.med)})` : ""}.`);
+      const ordem = [COR.vermelho, COR.ambar, COR.verde, COR.cinza];
+      sinais.sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]));
+      const limTxt = [["vacância até", L.vacancia_max, pct1], ["cobertura mínima", L.cobertura_min, vezes], ["receita vencendo em 12 meses até", L.vencendo_12m_max, pct1],
+        ["dívida ÷ ativo até", L.divida_ativo_max, pct1], ["spread mínimo", L.spread_min, pp], ["mudança do rendimento a partir de", L.rendimento_variacao, (v) => `${num(v, 0)}%`],
+        ["variação da receita em 12 meses a partir de", L.receita_variacao, (v) => `${num(v, 0)}%`]].filter(([, v]) => v != null).map(([r, v, fm]) => `${r} ${fm(v)}`).join("; ");
+
+      area().innerHTML = `<div class="grade">
+        <div class="painel largo" data-info="fii_resumo_situacao"><h2>Situação atual contra os últimos 5 anos e o setor (${esc(setorNome)})</h2>
+          <div class="rolagem"><table class="tabela"><tr><th style="text-align:left">Indicador</th><th>Hoje</th><th style="text-align:center">Faixa de 5 anos</th>
+            <th>Mediana do setor</th><th>12 meses</th><th style="text-align:left">Leitura</th></tr>${linhasSit.join("")}</table></div>
+          <div class="nota">Faixa: barra cinza = menor e maior valor nos fins de trimestre dos últimos 5 anos; ponto = hoje (âmbar quando fora da faixa); traço = mediana
+            do setor hoje. 12 meses: os últimos 5 fins de trimestre. Indicadores calculados pelo site (fórmulas no ⓘ).</div></div>
+        <div class="painel largo" data-info="fii_resumo_evolucao"><h2>Evolução com os acontecimentos do Histórico</h2>
+          <div class="grafico" id="fii-res-evo" style="height:760px"></div>
+          <div class="nota">Linha cheia: o fundo; tracejada: mediana dos fundos do setor em cada trimestre. No topo, emissões de cotas e compras e vendas de imóveis
+            informadas à CVM (passe o mouse para ver o que entrou no trimestre). Arraste a barra de baixo para mudar o período.</div></div>
+        <div class="painel" data-info="fii_resumo_sinais"><h2>Sinais automáticos</h2>
+          ${sinais.length ? sinais.map(([c, t]) => `<div style="display:flex;gap:8px;padding:4px 0;white-space:normal"><span style="width:9px;height:9px;border-radius:50%;background:${c};margin-top:4px;flex:none"></span><span>${esc(t)}</span></div>`).join("")
+            : '<p class="sub">Nenhum indicador fora dos limites usados para o setor.</p>'}
+          <div class="nota">Regras simples sobre os mesmos números (leitura dos dados, não recomendação). Limites do setor: ${esc(limTxt)}.</div></div>
+        <div class="painel" data-info="fii_resumo_setor"><h2>Posição no setor (${esc(setorNome)}): P/VP × DY 12m</h2><div class="grafico" id="fii-res-disp"></div>
+          <div class="nota">Cada ponto é um fundo de tijolo do mesmo setor de análise; linhas tracejadas = medianas do setor.</div></div>
+      </div>`;
+
+      // evolução: gráficos pequenos na mesma linha do tempo
+      const PAIN = [["P/VP", serieT("pvp"), serieH("pvp"), "vezes"], ["DY 12m (%)", serieT("dy12"), serieH("dy12"), "pctPronto"],
+        ["Cap rate implícito (%)", serieT("cap_implicito"), serieH("cap_implicito"), "pctPronto"], ["Receita de aluguel (R$ mi no trimestre)", receitaT, null, "inteiro"],
+        ["Vacância física (%)", serieT("vacancia"), serieH("vacancia"), "pctPronto"], ["Receita vencendo em 12 meses (%)", serieT("vencendo_12m"), serieH("vencendo_12m"), "pctPronto"],
+        ["Dívida ÷ ativo (%)", serieT("divida_ativo"), serieH("divida_ativo"), "pctPronto"]];
+      const TIPOS_EV = [["Emissão de cotas", /^emiss[ãa]o de cotas$/i, "triangle", COR.verde, 3], ["Aquisição de imóvel", /^aquisi[çc][ãa]o de (im[óo]vel|terreno)$/i, "circle", COR.azul, 2],
+        ["Venda de imóvel", /^venda de im[óo]vel$/i, "diamond", COR.vermelho, 1]];
+      const eventos = (f.historico || []).map((e) => {
+        const t = TIPOS_EV.find(([, re]) => re.test(e.tipo || ""));
+        return t && (e.data || e.mes) ? { d: e.data || `${e.mes}-15`, tipo: t, titulo: e.titulo } : null;
+      }).filter(Boolean);
+      const todasDatas = [...PAIN.flatMap((p) => p[1].map(([d]) => d)), ...eventos.map((e) => e.d)].sort();
+      const xMin = todasDatas[0], xMax = (() => { const d = new Date(todasDatas[todasDatas.length - 1] || Date.now()); d.setMonth(d.getMonth() + 2); return d.toISOString().slice(0, 10); })();
+      const topo = 46, passo = 92, alt = 60;
+      const grids = [{ left: 70, right: 24, top: 22, height: 22 }, ...PAIN.map((_, i) => ({ left: 70, right: 24, top: topo + 22 + i * passo, height: alt }))];
+      const fmtTipo = (t, v) => (t === "inteiro" ? num(v, 1) : formatar(t, v));
+      const eTri = (d) => `${d.slice(0, 4)}-${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
+      const gE = echarts.init(document.getElementById("fii-res-evo")); graficos.push(gE);
+      gE.setOption({
+        backgroundColor: "transparent", textStyle: { fontFamily: "JetBrains Mono" }, animation: false,
+        title: PAIN.map((p, i) => ({ text: p[0], left: 70, top: topo + 4 + i * passo, textStyle: { color: COR.texto, fontSize: 11, fontWeight: 400 } })),
+        legend: { top: 0, left: 70, textStyle: { color: COR.texto, fontSize: 11 }, itemHeight: 8,
+          data: [C.ticker, `Mediana do setor (${setorNome})`, ...TIPOS_EV.map((t) => t[0])] },
+        axisPointer: { link: [{ xAxisIndex: "all" }], lineStyle: { color: COR.cinza } },
+        tooltip: { trigger: "axis", backgroundColor: "#151c25", borderColor: COR.borda, textStyle: { color: COR.texto, fontSize: 12 },
+          formatter: (itens) => {
+            const d = new Date(itens[0].axisValue).toISOString().slice(0, 10);
+            const linhas = PAIN.map((p, j) => {
+              const doPainel = itens.filter((i) => i.seriesType === "line" && i.value && i.value[2] === j && i.value[1] != null);
+              const fundo = doPainel.find((i) => i.seriesName === C.ticker), med = doPainel.find((i) => i.seriesName !== C.ticker);
+              return doPainel.length ? `${esc(p[0])}: <b>${fundo ? fmtTipo(p[3], fundo.value[1]) : "—"}</b>${med ? ` <span style="color:${COR.cinza}">· setor ${fmtTipo(p[3], med.value[1])}</span>` : ""}` : null;
+            }).filter(Boolean);
+            const evs = eventos.filter((e) => eTri(e.d) === eTri(d)).map((e) => `<span style="color:${e.tipo[3]}">●</span> ${esc(e.tipo[0])}: ${esc(e.titulo)}`);
+            return [`${triBR(d)} · ${dataBR(d)}`, ...linhas, ...(evs.length ? ["<i>No trimestre:</i>", ...evs] : [])].join("<br>");
+          } },
+        grid: grids,
+        xAxis: grids.map((_, i) => ({ type: "time", gridIndex: i, min: xMin, max: xMax, axisLine: { lineStyle: { color: COR.borda } },
+          axisTick: { show: i === grids.length - 1 }, axisLabel: { show: i === grids.length - 1, color: COR.cinza, hideOverlap: true }, splitLine: { show: false } })),
+        yAxis: [{ gridIndex: 0, show: false, min: 0, max: 4 }, ...PAIN.map((p, i) => ({ ...eixoValor(p[3], "left"), gridIndex: i + 1, splitNumber: 2 }))],
+        dataZoom: [{ type: "inside", xAxisIndex: grids.map((_, i) => i), startValue: ini5, filterMode: "none" },
+          { type: "slider", xAxisIndex: grids.map((_, i) => i), startValue: ini5, filterMode: "none", height: 16, bottom: 8, borderColor: COR.borda,
+            textStyle: { color: COR.cinza }, fillerColor: "rgba(240,180,41,.15)" }],
+        series: [
+          ...TIPOS_EV.map(([nome, , simb, cor, y]) => ({ name: nome, type: "scatter", xAxisIndex: 0, yAxisIndex: 0, symbol: simb, symbolSize: 8,
+            itemStyle: { color: cor }, data: eventos.filter((e) => e.tipo[0] === nome).map((e) => [e.d, y]) })),
+          ...PAIN.flatMap((p, i) => [
+            { name: C.ticker, type: "line", xAxisIndex: i + 1, yAxisIndex: i + 1, data: p[1].map(([d, v]) => [d, v, i]), showSymbol: false,
+              lineStyle: { color: COR.ambar, width: 2 }, itemStyle: { color: COR.ambar } },
+            ...(p[2] ? [{ name: `Mediana do setor (${setorNome})`, type: "line", xAxisIndex: i + 1, yAxisIndex: i + 1, data: p[2].map(([d, v]) => [d, v, i]),
+              showSymbol: false, lineStyle: { color: COR.cinza, width: 1.5, type: "dashed" }, itemStyle: { color: COR.cinza } }] : [])]),
+        ],
+      });
+
+      const nCsv = (v) => (v == null || !isFinite(v) ? "" : String(v).replace(".", ","));
+      document.getElementById("fii-res-evo").csv = () => {
+        const mapas = PAIN.map((p) => [Object.fromEntries(p[1]), p[2] ? Object.fromEntries(p[2]) : null]);
+        const datasCsv = [...new Set(PAIN.flatMap((p) => [...p[1], ...(p[2] || [])].map(([d]) => d)))].sort();
+        const cab = ["Data", ...PAIN.flatMap((p) => [`${p[0]} · ${C.ticker}`, ...(p[2] ? [`${p[0]} · mediana do setor`] : [])])];
+        const linhas = datasCsv.map((d) => [d, ...mapas.flatMap(([a, b]) => [nCsv(a[d]), ...(b ? [nCsv(b[d])] : [])])].join(";"));
+        const evs = [...eventos].sort((x, y) => x.d.localeCompare(y.d)).map((e) => [e.d, e.tipo[0], `"${String(e.titulo).replace(/"/g, "'")}"`].join(";"));
+        return [cab.join(";"), ...linhas, "", "Data;Acontecimento;Descrição", ...evs].join("\r\n");
+      };
+
+      // posição no setor
+      const pares =((geral && geral.fundos) || []).filter((x) => x.setor === S.setor && x.pvp != null && x.dy12 != null && x.pvp < 2 && x.dy12 < 25);
+      const gD = echarts.init(document.getElementById("fii-res-disp")); graficos.push(gD);
+      document.getElementById("fii-res-disp").csv = () => ["Fundo;Nome;P/VP;DY 12m (%)",
+        ...pares.map((x) => [x.ticker, `"${String(x.nome || "").replace(/"/g, "'")}"`, nCsv(x.pvp), nCsv(x.dy12)].join(";"))].join("\r\n");
+      const ponto = (x) => ({ value: [x.pvp, x.dy12, x.ticker, x.nome], label: { show: x.ticker === C.ticker, formatter: x.ticker, position: "right", color: COR.texto, fontSize: 11 } });
+      gD.setOption({ backgroundColor: "transparent", textStyle: { fontFamily: "JetBrains Mono" }, grid: { left: 56, right: 24, top: 34, bottom: 46 },
+        tooltip: { backgroundColor: "#151c25", borderColor: COR.borda, textStyle: { color: COR.texto, fontSize: 12 },
+          formatter: (p) => `<b>${esc(p.value[2])}</b> · ${esc(p.value[3] || "")}<br>P/VP ${num(p.value[0], 2)}x · DY 12m ${num(p.value[1], 2)}%` },
+        xAxis: { type: "value", name: "P/VP", nameLocation: "middle", nameGap: 28, scale: true, nameTextStyle: { color: COR.cinza },
+          axisLabel: { color: COR.cinza, formatter: (v) => `${num(v, 1)}x` }, splitLine: { lineStyle: { color: COR.grade } } },
+        yAxis: { type: "value", name: "DY 12m (%)", scale: true, nameTextStyle: { color: COR.cinza }, axisLabel: { color: COR.cinza, formatter: (v) => `${num(v, 0)}%` },
+          splitLine: { lineStyle: { color: COR.grade } } },
+        series: [{ type: "scatter", name: "Fundos do setor", data: pares.filter((x) => x.ticker !== C.ticker).map(ponto), symbolSize: 7, itemStyle: { color: COR.cinza, opacity: 0.7 },
+          markLine: { silent: true, symbol: "none", lineStyle: { type: "dashed", color: COR.cinza }, label: { color: COR.cinza, fontSize: 10, position: "insideEndTop" },
+            data: [...(par.mediana_pvp != null ? [{ xAxis: par.mediana_pvp, label: { formatter: `mediana ${num(par.mediana_pvp, 2)}x` } }] : []),
+              ...(par.mediana_dy12 != null ? [{ yAxis: par.mediana_dy12, label: { formatter: `mediana ${num(par.mediana_dy12, 2)}%` } }] : [])] } },
+        { type: "scatter", name: C.ticker, data: pares.filter((x) => x.ticker === C.ticker).map(ponto), symbolSize: 12, itemStyle: { color: COR.ambar } }] });
     },
     acompanhamento: () => {
       if (!f.acompanhado) {

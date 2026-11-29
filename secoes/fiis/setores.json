@@ -1,6 +1,8 @@
 {
   "_sobre": "Setor de análise de cada FII e o que olhar em cada setor (mantido pela skill fiis). O pipeline/fiis.py copia para a página do fundo. Fundo sem atribuição usa o segmento da CVM pela tabela segmento_cvm. A abordagem completa de cada setor fica em .claude/skills/fiis/setores/{arquivo}.md.",
-  "acompanhados": ["HGLG11"],
+  "acompanhados": [
+    "HGLG11"
+  ],
   "atribuicoes": {
     "HGLG11": "Logística"
   },
@@ -13,6 +15,16 @@
     "Hotel": "Hotéis",
     "Residencial": "Residencial"
   },
+  "limites_sinais": {
+    "_sobre": "Limites dos sinais automáticos do Resumo do fundo (todos os setores); cada setor pode trocar algum em setores → limites_sinais. Mantidos pela skill fiis.",
+    "spread_min": 2.0,
+    "cobertura_min": 1.0,
+    "vencendo_12m_max": 20,
+    "divida_ativo_max": 20,
+    "vacancia_max": 10,
+    "rendimento_variacao": 5,
+    "receita_variacao": 15
+  },
   "setores": {
     "Logística": {
       "arquivo": "logistica",
@@ -23,7 +35,11 @@
         "Crédito e concentração dos principais locatários",
         "Receita que vence nos próximos 12 meses e a vacância por região"
       ],
-      "analises": []
+      "analises": [],
+      "limites_sinais": {
+        "vacancia_max": 8,
+        "divida_ativo_max": 15
+      }
     }
   }
 }

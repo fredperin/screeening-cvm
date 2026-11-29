@@ -44,7 +44,7 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   O setor de análise pode diferir do segmento da CVM (ex.: HGLG11 é "Multicategoria" na CVM e logística na análise). Primeiro fundo: HGLG11.
   O site lê `secoes/fiis/setores.json` (atribuição ticker → setor, correspondência segmento CVM → setor, "o que olhar" e análises
   registradas de cada setor): ao concluir uma análise, atualizar o `.md` do setor e esse JSON.
-- **Página do fundo (estrutura decidida em 2026-11-28, sem cartões):** seções nesta ordem: Informações, Resumo (conteúdo a decidir),
+- **Página do fundo (estrutura decidida em 2026-11-28, sem cartões):** seções nesta ordem: Informações, Resumo (4 blocos, decididos em 2026-11-29),
   Acompanhamento (só fundos em `acompanhados` de `secoes/fiis/setores.json`; leitura mensal com IA de relatórios gerenciais, fatos relevantes,
   comunicados e assembleias; visões trimestral, semestral e anual acumulando 3, 6 e 12 meses), Histórico (acontecimentos em ordem cronológica,
   com seletor de período), Indicadores (financeiros e operacionais, com a mediana do setor), Carteira (imóveis, vacância, locatários, vencimentos,
@@ -106,6 +106,20 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   movimentos de locação e mudanças de contrato, fatos separados dos comentários e projeções do gestor; o pipeline grava em `acompanhamento`
   no JSON do fundo e a tela junta os meses do trimestre, semestre ou ano. HGLG11: 58 meses (jan/22–out/26); ago–out/24 e dez/24–abr/25
   são PDFs só com imagem (marcados `sem_texto`, só com o resultado por cota do gráfico).
+- **Seção Resumo (escolhida em 2026-11-29, todos os itens da proposta):** quatro blocos. (1) **Situação atual**: P/VP, DY 12m, spread DY − NTN-B,
+  cap rate implícito, rendimento mensal, receita de aluguel do trimestre, resultado ÷ rendimentos (4 trimestres), vacância física, receita com
+  contrato vencendo em 12 meses e dívida ÷ ativo; cada linha com hoje, faixa de 5 anos (fins de trimestre), mediana do setor hoje, tendência dos
+  últimos 5 trimestres e leitura em texto (posição na faixa, contra a mediana, subindo/caindo). (2) **Evolução**: um gráfico ECharts com 7
+  painéis na mesma linha do tempo (P/VP, DY, cap rate, receita, vacância, vencendo 12m, dívida ÷ ativo), mediana do setor tracejada e, no topo,
+  emissões de cotas, compras e vendas de imóveis do Histórico (dica lista o que entrou no trimestre). (3) **Sinais automáticos**: regras sobre
+  os mesmos números com limites em `secoes/fiis/setores.json` → `limites_sinais` (geral) e `setores.{setor}.limites_sinais` (troca por setor;
+  logística: vacância até 8%, dívida até 15%); vacância marcada com ⚠ fica fora. (4) **Posição no setor**: dispersão P/VP × DY dos fundos do
+  setor com as medianas. Pipeline: `indicadores_trimestrais` → `indicadores_tri` no JSON do fundo (colunas por trimestre, desde o 1º informe
+  trimestral guardado; cotação da semana do fim do trimestre pela Yahoo, não oficial; DY só quando os rendimentos da janela não têm lacuna
+  maior que a habitual do fundo — `_lacuna_habitual`: 2 meses para quem paga todo mês, 6 para semestral — porque a série antiga da Yahoo tem
+  meses faltando em 51 de 126 fundos); `medianas_trimestrais` → `setores[].historico` em `fiis.json` (mínimo de 3 fundos); `resumo` ganhou
+  `spread`, `cobertura`, `vencendo_12m` e `divida_ativo` (e as medianas de hoje deles). Números existentes conferidos sem mudança (126 fundos).
+  CSV dos dois gráficos feitos à mão: `el.csv()` (gancho em `baixarCsv`, parte comum).
 - Fonte alternativa para gestor, auditor e custodiante: cadastro de fundos da CVM (`dados/FI/CAD/DADOS/registro_fundo_classe.zip`;
   gestor em `registro_fundo`, auditor e custodiante em `registro_classe`); gestor só em 107 de 123 classes, por isso ficou o informe anual.
 - Dados novos do trimestral da CVM no pipeline: `resultado_contabil_financeiro` (receita de aluguel, resultado, rendimentos declarados — estes vêm
@@ -114,7 +128,10 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   imóveis prontos < 75% dos imóveis, receita ≤ 0, cap rate fora de 3–25% ou R$/m² fora de 200–30.000 (33 fundos em 28/11/2026).
 
 ## Pendentes da seção
-- Preencher, uma a uma, as seções da página do fundo: Resumo (definir conteúdo; proposta de 4 blocos aguardando o usuário); Acompanhamento
+- Resumo: rever os limites dos sinais por setor a cada análise de setor (hoje só logística tem limites próprios).
+- `checar_fundo` não marca a vacância invertida quando os imóveis vêm sem % da receita (XPML11: 91,8% em 1T26 e 3T26, 4–5% nos outros):
+  incluir a regra de "todos os imóveis com vacância ≥ 80%" mesmo sem receita (muda medianas: conferir antes).
+- Preencher, uma a uma, as seções da página do fundo: Acompanhamento
   (manter em dia a cada novo relatório; ler os 8 relatórios só em imagem de ago/24–abr/25 — precisa de OCR ou de renderizar a página para a IA
   ler; instalar `pymupdf` foi bloqueado, pedir ao usuário); Histórico (classificar acontecimentos: aquisição, venda, gestão, taxas, emissões; usar também `aquisicao_imovel`/`alienacao_imovel`
   do trimestral da CVM; carregar documentos mais antigos que os 300 iniciais); Informações (gestor e taxa de performance pelo regulamento);
