@@ -1039,7 +1039,11 @@ window.EXPLICATIVOS = {
   },
   fii_carteira: {
     titulo: "Carteira de imóveis",
-    html: `<ul><li><b>Imóveis</b>: área, vacância, inadimplência, participação na receita e setores dos locatários de cada imóvel (informe trimestral à CVM);
+    html: `<p><b>Página do ativo</b>: clique num imóvel da aba Ativos. Pela CVM (todos os fundos): participação na receita, vacância, inadimplência e área por trimestre
+      (informe trimestral), receita estimada do imóvel = % da receita × receita de aluguel do trimestre (cálculo do site) e laudo por ano (informe anual, ligado pelo nome).
+      Pela planilha da gestora (quando houver): financeiro e operacional do ativo mês a mês e laudos.</p>
+      <p><b>Vencimento por ano</b>: as faixas de 3 meses do informe trimestral somadas pelo ano em que terminam, contadas da data do informe (cálculo do site).</p>
+      <ul><li><b>Imóveis</b>: área, vacância, inadimplência, participação na receita e setores dos locatários de cada imóvel (informe trimestral à CVM);
         valor do laudo e valorização no ano (informe anual, ligado ao imóvel pelo nome); laudo por m² = valor ÷ área; cap rate do laudo (aproximado) =
         % da receita do imóvel × receita de aluguel anualizada do fundo ÷ valor do laudo.</li>
       <li><b>Local</b>: cidade e estado lidos no endereço (texto livre); quando o endereço não traz o estado, fica "não identificado".</li>
@@ -1110,6 +1114,39 @@ window.EXPLICATIVOS = {
     html: `<p>O objetivo e a política de investimento estão no regulamento (documento em PDF); a leitura por IA será feita depois.
       A última alteração é o documento mais recente do tipo Regulamento ou Instrumento de Alteração do Regulamento entre os ativos no Fundos.NET.</p>`,
   },
+  fii_indicadores_fin: {
+    titulo: "Indicadores financeiros",
+    html: `<ul><li><b>Rendimento mensal</b>: aviso de rendimentos (estruturado) do Fundos.NET, pela data-com. Antes do primeiro aviso lido, Yahoo (não oficial).</li>
+      <li><b>DY 12m</b> = rendimentos com data-com nos 12 meses ÷ cotação; <b>sobre o valor patrimonial</b> = os mesmos rendimentos ÷ valor patrimonial da cota (informe mensal).</li>
+      <li><b>Spread</b> = DY 12m − taxa real da NTN-B de ~5 anos.</li>
+      <li><b>Resultado recorrente ÷ rendimentos</b> = resultado do caixa dos 4 últimos trimestres sem venda de imóveis, de títulos e ajustes ÷ rendimentos declarados.</li>
+      <li><b>P/VP</b> = cotação ÷ valor patrimonial da cota; <b>dívida ÷ ativo</b> = obrigações por aquisição de imóveis e de securitização ÷ ativo total.</li>
+      <li><b>Retorno total</b>: cotação semanal com os rendimentos reinvestidos na semana da data-com, contra CDI e IPCA.</li></ul>
+      <p>Colunas: hoje, 12 meses atrás, menor e maior valor em 5 anos (fins de trimestre ou meses) e mediana dos fundos do setor de análise. Cálculos do site.</p>
+      <p class="sub">Fonte: Fundos.NET, B3, CVM, Tesouro, Banco Central e IBGE; Yahoo (cotação semanal dos gráficos e rendimentos antigos, não oficial).</p>`,
+  },
+  fii_indicadores_op: {
+    titulo: "Indicadores operacionais",
+    html: `<ul><li><b>Vacância física</b>: média ponderada pela área dos imóveis prontos; <b>inadimplência</b>: ponderada pela receita (informe trimestral).</li>
+      <li><b>Receita de aluguel</b> do trimestre (competência) e <b>por m²</b> = receita × 4 ÷ área.</li>
+      <li><b>Receita vencendo em 12 meses</b> e <b>prazo médio dos contratos</b> (aproximado pelo meio de cada faixa de vencimento; acima de 36 meses conta como 36).</li>
+      <li>Nos fundos com planilha de fundamentos da gestora: <b>ocupação</b>, <b>SSR</b> (aluguel nas mesmas lojas), <b>SSS</b> (vendas nas mesmas lojas) e <b>custo de ocupação</b>,
+        como na planilha; SSR e SSS comparados com o IPCA de 12 meses.</li></ul>
+      <p class="sub">Fonte: CVM (informe trimestral) e planilha da gestora; cálculos do site.</p>`,
+  },
+  fii_gestora: {
+    titulo: "Planilha de fundamentos da gestora",
+    html: `<p>Nos fundos acompanhados, quando a gestora divulga uma <b>planilha de fundamentos</b> no RI, o site lê a planilha e mostra os números como estão nela:
+      resultado do fundo (recorrente, não recorrente, rendimento e reserva por cota), NOI do portfólio pelo regime de caixa e de competência, e, por ativo e mês,
+      participação do fundo, NOI, receita, aluguel mínimo e variável, estacionamento, vendas, ocupação, vendas e aluguel nas mesmas lojas (SSS e SSR), inadimplência,
+      desconto, custo de ocupação e laudos de avaliação.</p>
+      <ul><li>Valores "100% do ativo" são do shopping inteiro; a participação do fundo vem da própria planilha. "Total" = linha total da planilha (ponderada pela participação).</li>
+      <li>Frações da planilha aparecem em %. Cálculos do site estão marcados: NOI de 12 meses (soma dos 12 últimos meses), NOI na participação (× participação) e
+        cap rate do laudo (NOI caixa de 12 meses ÷ laudo mais recente, ambos de 100% do ativo).</li>
+      <li>O demonstrativo gerencial da gestora não é auditado e fica separado das demonstrações financeiras auditadas; as fontes não são comparadas entre si.</li>
+      <li>SSS e SSR comparados com o IPCA acumulado em 12 meses (IBGE): mostra se o aluguel dos mesmos espaços acompanha a inflação.</li></ul>
+      <p class="sub">Fonte: planilha de fundamentos da gestora (data-base no título de cada quadro) e IBGE (IPCA); cálculos do site indicados acima.</p>`,
+  },
   fii_resultado_origem: {
     titulo: "Resultado por origem e resultado recorrente",
     html: `<p>Resultado do trimestre pelo caixa (o que serve de base para a distribuição de 95% dos FIIs), separado pelos grupos que a administradora informa
@@ -1127,24 +1164,19 @@ window.EXPLICATIVOS = {
       <p class="sub">Fonte: CVM (informe trimestral, resultado financeiro); cálculos do site.</p>`,
   },
   fii_valuation: {
-    titulo: "Valuation: modelo de dividendos (Gordon)",
-    html: `<p><b>Preço pelo modelo = D1 ÷ (k − g)</b>, o modelo de desconto de dividendos com crescimento constante (Gordon), com <b>D1 = rendimento mensal × 12 × (1 + g)</b>
-      (último rendimento anunciado, média dos 12 meses ou <b>resultado recorrente</b> por cota por mês — média dos 4 últimos trimestres do resultado
-      sem venda de imóveis, de títulos e ajustes, ÷ cotas do trimestre ÷ 3) e <b>k = NTN-B + yield acima da NTN-B</b>. Dois modos (seletor):</p>
-      <ul><li><b>Real</b>: NTN-B pela taxa real; g = crescimento real do dividendo (padrão 0% = aluguéis corrigidos integralmente pela inflação; negativo = repasse
-        parcial por vacância, revisionais ou reajuste incompleto; positivo = ganho real). Não precisa supor inflação; o IPCA esperado só traduz g em repasse:
-        repasse = ((1 + g) × (1 + IPCA esperado) − 1) ÷ IPCA esperado.</li>
-      <li><b>Nominal</b>: NTN-B nominal = (1 + taxa real) × (1 + IPCA esperado em 12 meses no Focus) − 1, suposto para sempre; g = crescimento nominal
-        (padrão: IPCA esperado, repasse integral). O yield acima da NTN-B entra somado ao nominal, sem correção pela inflação, por isso o preço sai um pouco maior
-        que no modo real com as mesmas premissas.</li></ul>
-      <p><b>NTN-B</b>: sempre a de vencimento mais longo <b>sem cupom</b> (Tesouro IPCA+, NTN-B Principal) na curva oficial do Tesouro, a que melhor casa com a
-        perpetuidade do modelo. <b>Yield acima da NTN-B implícito na cotação</b>: a conta ao contrário, D1 ÷ cotação + g − NTN-B (real ou nominal). Padrão do yield
-        acima da NTN-B: mediana do setor do DY 12m − NTN-B.</p>
-      <p>O modelo só vale com k maior que g e supõe crescimento constante para sempre; o resultado muda muito com pequenas mudanças nas premissas (veja a sensibilidade).
-        Rendimento do fundo isento de IR para a pessoa física nas regras atuais; a NTN-B paga IR (comparação bruta). Cálculo do site com premissas escolhidas: não é
-        preço-alvo nem recomendação. A saúde do dividendo (se vem de receita recorrente) ainda não entra no modelo; veja a cobertura no Resumo.</p>
-      <p class="sub">Fonte: Fundos.NET (rendimentos), B3 (cotação), Tesouro (NTN-B, curva oficial) e Banco Central (Focus); cálculos do site.</p>`,
+    titulo: "Valuation: modelo de dividendos (Gordon), nominal",
+    html: `<p><b>Preço pelo modelo = rendimento base × 12 × (1 + g) ÷ (k − g)</b>, o modelo de desconto de dividendos com crescimento constante (Gordon), em termos nominais.</p>
+      <ul><li><b>Rendimento base</b>: último rendimento anunciado (aviso de rendimentos do Fundos.NET), média dos 12 meses ou resultado recorrente por cota (média dos 4 últimos
+        trimestres, sem venda de imóveis, de títulos e ajustes).</li>
+      <li><b>k = retorno exigido</b> = (1 + taxa real da NTN-B mais longa sem cupom — Tesouro IPCA+ de maior vencimento na curva oficial) × (1 + IPCA esperado em 12 meses no
+        Focus) − 1 + yield acima da NTN-B. Padrão do yield: mediana do setor do DY 12m − NTN-B.</li>
+      <li><b>g = crescimento do dividendo</b>; padrão = IPCA esperado (repasse integral da inflação). Repasse = g ÷ IPCA esperado.</li>
+      <li><b>Yield acima da NTN-B implícito</b>: o prêmio que faz o modelo dar a cotação.</li></ul>
+      <p>O modelo só vale com k maior que g e supõe crescimento constante para sempre; veja a sensibilidade. Cálculo do site com premissas escolhidas: não é preço-alvo nem
+        recomendação. Rendimento isento de IR para a pessoa física nas regras atuais; a NTN-B paga IR (comparação bruta).</p>
+      <p class="sub">Fonte: Fundos.NET (rendimentos), B3 (cotação), Tesouro (NTN-B) e Banco Central (Focus); cálculos do site.</p>`,
   },
+
   fii_valuation_hist: {
     titulo: "Valuation: yield implícito no tempo",
     html: `<p>Em cada mês, o yield acima da NTN-B que a cotação do fim do mês embute pelo modelo de Gordon, com a média mensal dos rendimentos de 12 meses (o último
@@ -1234,10 +1266,19 @@ window.EXPLICATIVOS = {
       <li><b>SSR</b> (same store rent): variação do aluguel nos mesmos imóveis, sem aquisições e vendas. Não vem na CVM; virá dos relatórios gerenciais.</li></ul>`,
   },
   fii_demonstrativos: {
-    titulo: "Demonstrativos financeiros",
-    html: `<p>DRE, balanço patrimonial e fluxo de caixa das demonstrações financeiras que a administradora entrega no Fundos.NET: últimos 4 anos e
-      últimos 12 meses (UDM), com seletor para períodos anteriores. Em construção: por enquanto, o balanço resumido do informe mensal à CVM.</p>`,
+    titulo: "Demonstrativos (informe trimestral à CVM)",
+    html: `<p>Resultado de cada trimestre como a administradora informou no <b>informe trimestral à CVM</b>, linha a linha, em dois regimes:</p>
+      <ul><li><b>Pelo caixa</b> (resultado financeiro): o que entrou e saiu de caixa; é a base da distribuição de 95% do resultado do semestre.</li>
+      <li><b>Por competência</b> (contábil): inclui receitas e despesas do período ainda não recebidas ou pagas e o ajuste a valor justo dos imóveis (reavaliação).</li></ul>
+      <p>Grupos: imóveis para renda (aluguel, manutenção, venda, reavaliação), imóveis em estoque, títulos e cotas (CRI, LCI, cotas de FII), aplicações de liquidez,
+      despesas do fundo (taxa de administração, custódia, auditoria etc.). Visões: trimestral, 12 meses (soma de 4 trimestres) e anual (ano em curso marcado "até").
+      Por cota = valor ÷ cotas no fim do período (cálculo do site). Rendimentos declarados: a CVM informa o acumulado do semestre; o site separa o trimestre.</p>
+      <p><b>Balanço resumido</b>: ativo e passivo por grupo e patrimônio líquido do informe mensal à CVM do último mês de cada período.</p>
+      <p>Não são demonstrações auditadas e não há fluxo de caixa formal nem notas explicativas. Erros de preenchimento da administradora ficam como na fonte.
+      Nos fundos com planilha de fundamentos, o resultado gerencial da gestora aparece em quadro separado.</p>
+      <p class="sub">Fonte: CVM (informes trimestral e mensal de FII, dados abertos).</p>`,
   },
+
   fii_alavancagem: {
     titulo: "Alavancagem",
     html: `<ul><li><b>Passivo ÷ ativo</b> = (ativo − patrimônio líquido) ÷ ativo, do informe mensal à CVM.</li>

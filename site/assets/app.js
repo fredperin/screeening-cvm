@@ -1017,6 +1017,131 @@ const FILTROS_DOC_FII = [["todos", "Todos", null], ["fatos", "Fatos relevantes",
 const DOC_ACOMP_FII = [["Relatório gerencial", /relat[óo]rio gerencial/i], ["Fato relevante", /^fato relevante/i],
   ["Comunicado", /^comunicado/i], ["Assembleia", /^assembleia/i]];
 let INDIC_FII = "financeiros";
+let CART_FII = "visao";
+
+// Planilha de fundamentos da gestora (fundos acompanhados; lida por pipeline/fiis_planilhas.py, números como na planilha)
+const tabelaG = (cab, linhas) => `<table class="tabela"><tr>${cab.map(([c, esq]) => `<th${esq ? ' style="text-align:left"' : ""}>${c}</th>`).join("")}</tr>${linhas.join("")}</table>`;
+const pctG = (v, c = 1) => (v == null || !isFinite(v) ? "—" : `${num(v * 100, c)}%`);
+const mesG = (m) => (m ? `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}` : "—");
+const ultG = (s) => { for (let i = (s || []).length - 1; i >= 0; i--) if (s[i] != null) return [i, s[i]]; return [null, null]; };
+const fonteG = (G) => `Fonte: planilha de fundamentos da gestora (${esc(G.gestora)}), data-base ${mesG(G.data_base)}; números como na planilha.`;
+const linhaG = (tab, nome, ultima = false) => {
+  const ls = tab.linhas.filter(([n]) => n.toLowerCase().startsWith(nome.toLowerCase()));
+  return (ultima ? ls[ls.length - 1] : ls[0]) || [nome, [], []];
+};
+const FMT_G = { fracao: (v) => pctG(v, 1), "R$": (v) => reais(v), "R$/m2": (v) => (v == null ? "—" : `R$ ${num(v, 2)}`), m2: (v) => (v == null ? "—" : `${num(v, 0)} m²`) };
+
+function indicadoresGestora(el, G, REF) {
+  const A = G.ativos, tot = (k) => (A[k] && A[k].total) || [];
+  const R = G.resultado.rs_cota;
+  const comDado = R.meses.map((d, i) => [d, i]).filter(([, i]) => linhaG(R, "Resultado Total")[1][i] != null);
+  const mR = (nome, ultima) => comDado.map(([d, i]) => [d, linhaG(R, nome, ultima)[1][i]]);
+  const L = G.meses.length - 1;
+  const OPER = [["ocupacao", "Taxa de ocupação"], ["inadimplencia", "Inadimplência líquida"], ["desconto", "Desconto concedido (% da receita)"],
+    ["custo_ocupacao", "Custo de ocupação (% das vendas)"], ["sss", "Vendas nas mesmas lojas (SSS)"], ["ssr", "Aluguel nas mesmas lojas (SSR)"],
+    ["fluxo_veiculos", "Fluxo de veículos (variação)"], ["noi_m2_caixa", "NOI caixa por m²"], ["receita_locacao_m2", "Receita de locação por m²"], ["vendas_m2", "Vendas por m²"]];
+  const media12 = (s) => { const v = s.slice(Math.max(0, L - 11), L + 1).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  // IPCA acumulado em 12 meses, para comparar com SSS e SSR
+  const ip = REF.ipca_mes || [];
+  const ipca12 = ip.map(([m], i) => (i >= 11 ? [`${m}-01`, (ip.slice(i - 11, i + 1).reduce((p, [, x]) => p * (1 + x / 100), 1) - 1) * 100] : null)).filter(Boolean);
+  const serie = (k, mult = 100) => G.meses.map((m, i) => [`${m}-01`, tot(k)[i] != null ? tot(k)[i] * mult : null]).filter(([, v]) => v != null);
+  const linhasRes = R.linhas.filter(([, v, a]) => v.some((x) => x != null) || a.some((x) => x != null));
+  el.innerHTML = `
+    <div class="painel largo" data-info="fii_gestora"><h2>Resultado e rendimento por cota (R$ por mês) · gestora</h2>
+      <div class="rolagem">${tabelaG([["", true], ...comDado.map(([d]) => [mesG(d)]), ...R.acumulados.map((a) => [a])],
+        linhasRes.map(([n, v, a]) => `<tr${/total|distribu/i.test(n) ? ' class="subtotal"' : ""}><td style="text-align:left;white-space:normal">${esc(n)}</td>${comDado.map(([, i]) => `<td>${v[i] == null ? "—" : num(v[i], 3)}</td>`).join("")}${a.map((x) => `<td>${x == null ? "—" : num(x, 3)}</td>`).join("")}</tr>`))}</div>
+      <div class="nota">${fonteG(G)} Acumulados = média mensal do período. Resultado recorrente, não recorrente e reserva como a gestora classifica.</div></div>
+    ${painelG("g-res", "Resultado recorrente, não recorrente e rendimento por cota (R$ por mês) · gestora", "fii_gestora")}
+    ${painelG("g-reserva", "Resultado acumulado não distribuído por cota (R$, fim do mês) · gestora", "fii_gestora")}
+    <div class="painel largo" data-info="fii_gestora"><h2>Operacionais do portfólio (ponderados pela participação do fundo) · gestora</h2>
+      <div class="rolagem">${tabelaG([["Indicador", true], [`${mesG(G.data_base)}`], ["12 meses antes"], ["Média de 12 meses"]],
+        OPER.filter(([k]) => A[k]).map(([k, n]) => { const s = tot(k), f_ = FMT_G[A[k].unidade] || ((v) => num(v, 2));
+          return `<tr><td style="text-align:left">${n}</td><td>${f_(s[L])}</td><td>${f_(L >= 12 ? s[L - 12] : null)}</td><td>${f_(media12(s))}</td></tr>`; }))}</div>
+      <div class="nota">${fonteG(G)} Linha "Total" de cada bloco da planilha (soma ou média ponderada pela participação do fundo em cada shopping).</div></div>
+    ${painelG("g-ocup", "Taxa de ocupação e inadimplência líquida do portfólio (%) · gestora", "fii_gestora")}
+    ${painelG("g-ssr", "Vendas e aluguel nas mesmas lojas (SSS e SSR) × IPCA 12 meses (%) · gestora e IBGE", "fii_gestora")}
+    ${painelG("g-m2", "NOI caixa e receita de locação por m² (R$, mensal) · gestora", "fii_gestora")}
+    ${painelG("g-vendas", "Vendas por m² (R$, mensal) e custo de ocupação (%) · gestora", "fii_gestora")}`;
+  const dIni = desde(5);
+  grafico(document.getElementById("g-res"), { eixoEsq: "preco", rotulos: comDado.map(([d]) => mesG(d)), series: [
+    { nome: "Resultado recorrente", valores: mR("Resultado Recorrente").map(([, v]) => v), tipo: "bar", pilha: "r", cor: COR.verde },
+    { nome: "Resultado não recorrente", valores: mR("Resultado Não Recorrente").map(([, v]) => v), tipo: "bar", pilha: "r", cor: COR.ambar },
+    { nome: "Ganhos de capital", valores: mR("Ganhos de Capital").map(([, v]) => v), tipo: "bar", pilha: "r", cor: COR.roxo },
+    { nome: "Rendimento a distribuir", valores: mR("Rendimentos a serem").map(([, v]) => v), tipo: "line", cor: COR.ciano }] });
+  grafico(document.getElementById("g-reserva"), { eixoEsq: "preco", rotulos: comDado.map(([d]) => mesG(d)), series: [
+    { nome: "Resultado acumulado não distribuído (fim do mês)", valores: mR("Resultado Acumulado Não Distribuído-Final").map(([, v]) => v), tipo: "line", cor: COR.ambar },
+    { nome: "Com o resultado não distribuído do FII Paralela", valores: mR("Resultado Acumulado Não Distribuído-Final", true).map(([, v]) => v), tipo: "line", tracejado: true, cor: COR.cinza }] });
+  grafico(document.getElementById("g-ocup"), { xTempo: true, deslizante: true, inicioTempo: dIni, eixoEsq: "pctPronto", eixoDir: "pctPronto", series: [
+    { nome: "Taxa de ocupação", valores: serie("ocupacao"), tipo: "line", cor: COR.verde },
+    { nome: "Inadimplência líquida (eixo direito)", valores: serie("inadimplencia"), tipo: "line", eixo: "dir", cor: COR.vermelho }] });
+  grafico(document.getElementById("g-ssr"), { xTempo: true, deslizante: true, inicioTempo: dIni, eixoEsq: "pctPronto", series: [
+    { nome: "SSS (vendas nas mesmas lojas)", valores: serie("sss"), tipo: "line", cor: COR.azul },
+    { nome: "SSR (aluguel nas mesmas lojas)", valores: serie("ssr"), tipo: "line", cor: COR.ambar },
+    { nome: "IPCA 12 meses", valores: ipca12.filter(([d]) => d >= `${G.meses[0]}-01`), tipo: "line", tracejado: true, cor: COR.cinza }] });
+  grafico(document.getElementById("g-m2"), { xTempo: true, deslizante: true, inicioTempo: dIni, eixoEsq: "preco", series: [
+    { nome: "NOI caixa por m²", valores: serie("noi_m2_caixa", 1), tipo: "line", cor: COR.verde },
+    { nome: "Receita de locação por m²", valores: serie("receita_locacao_m2", 1), tipo: "line", cor: COR.azul }] });
+  grafico(document.getElementById("g-vendas"), { xTempo: true, deslizante: true, inicioTempo: dIni, eixoEsq: "preco", eixoDir: "pctPronto", series: [
+    { nome: "Vendas por m²", valores: serie("vendas_m2", 1), tipo: "bar", cor: COR.azul },
+    { nome: "Custo de ocupação (eixo direito)", valores: serie("custo_ocupacao"), tipo: "line", eixo: "dir", cor: COR.ambar }] });
+}
+
+function carteiraGestora(el, G) {
+  const A = G.ativos, L = G.meses.length - 1;
+  const s = (k, n) => ((A[k] && A[k].ativos[n]) || []);
+  const soma12 = (v) => { const x = v.slice(Math.max(0, L - 11), L + 1).filter((y) => y != null); return x.length === 12 ? x.reduce((a, b) => a + b, 0) : null; };
+  const laudoDe = (n) => { const v = (G.laudos.laudo || {})[n] || []; for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) return [G.laudos.anos[i], v[i]]; return [null, null]; };
+  const linhas = G.portfolio.map((p) => {
+    const noi12 = soma12(s("noi_caixa", p.nome)), [ano, laudo] = laudoDe(p.nome);
+    return { ...p, noi12, noi12p: noi12 != null && p.participacao != null ? noi12 * p.participacao : null, laudo, ano, laudop: laudo != null && p.participacao != null ? laudo * p.participacao : null,
+      cap: noi12 != null && laudo ? noi12 / laudo : null, capOk: noi12 != null && laudo ? noi12 / laudo >= 0.03 && noi12 / laudo <= 0.25 : false, ocup: ultG(s("ocupacao", p.nome))[1], ssr: ultG(s("ssr", p.nome))[1], sss: ultG(s("sss", p.nome))[1],
+      noim2: ultG(s("noi_m2_caixa", p.nome))[1] };
+  }).sort((a, b) => (b.pct_noi || 0) - (a.pct_noi || 0));
+  const somaK = (k) => linhas.reduce((t, x) => t + (x[k] || 0), 0);
+  const capTot = (() => { const ok = linhas.filter((x) => x.capOk), l = ok.reduce((t, x) => t + x.laudop, 0); return l ? ok.reduce((t, x) => t + x.noi12p, 0) / l : null; })();
+  const fora = Object.keys((A.noi_caixa || { ativos: {} }).ativos).filter((n) => !G.portfolio.some((p) => p.nome === n));
+  const mi = (v) => (v == null ? "—" : num(v / 1e6, 1));
+  el.innerHTML = `
+    <div class="painel largo" data-info="fii_gestora"><h2>Shoppings da carteira · gestora · data-base ${mesG(G.data_base)} · ${linhas.length} ativos</h2>
+      <div class="rolagem">${tabelaG([["Shopping", true], ["Local (planilha)", true], ["Administradora", true], ["Participação"], ["ABL própria (m²)"], ["% do NOI"],
+        ["Ocupação"], ["SSR"], ["SSS"], ["NOI caixa/m² no mês"], ["NOI caixa 12m (R$ mi, 100%)"], ["NOI 12m na participação (R$ mi)"], ["Laudo (R$ mi, 100%)"], ["Cap rate do laudo"]],
+        [...linhas.map((x) => `<tr><td style="text-align:left">${esc(x.nome)}</td><td style="text-align:left" class="sub">${esc(x.local)}</td><td style="text-align:left" class="sub">${esc(x.administradora)}</td>
+          <td>${pctG(x.participacao, 1)}</td><td>${num(x.abl_propria, 0)}</td><td>${pctG(x.pct_noi, 1)}</td><td>${pctG(x.ocup, 1)}</td><td>${pctG(x.ssr, 1)}</td><td>${pctG(x.sss, 1)}</td>
+          <td>${x.noim2 == null ? "—" : num(x.noim2, 2)}</td><td>${mi(x.noi12)}</td><td>${mi(x.noi12p)}</td><td>${x.laudo == null ? "—" : `${mi(x.laudo)} <span class="sub">(${x.ano})</span>`}</td><td>${x.cap != null && !x.capOk ? "⚠ " : ""}${pctG(x.cap, 1)}</td></tr>`),
+        `<tr class="subtotal"><td style="text-align:left">Total</td><td></td><td></td><td></td><td>${num(somaK("abl_propria"), 0)}</td><td>${pctG(somaK("pct_noi"), 0)}</td>
+          <td>${pctG(ultG((A.ocupacao || {}).total)[1], 1)}</td><td>${pctG(ultG((A.ssr || {}).total)[1], 1)}</td><td>${pctG(ultG((A.sss || {}).total)[1], 1)}</td><td></td><td></td>
+          <td>${mi(somaK("noi12p"))}</td><td>${mi(somaK("laudop"))} <span class="sub">na participação</span></td><td>${pctG(capTot, 1)}</td></tr>`])}</div>
+      <div class="nota">${fonteG(G)} Ocupação, SSR, SSS e NOI/m²: último mês. NOI 12m = soma dos 12 últimos meses do NOI caixa de 100% do shopping (planilha) e × participação
+        (cálculo do site). Cap rate do laudo = NOI caixa 12m ÷ laudo mais recente, ambos de 100% do ativo (cálculo do site); ⚠ = fora de 3% a 25% (NOI e laudo da planilha que não parecem do mesmo ativo ou da mesma base), fica fora do cap rate total, que é
+        NOI na participação ÷ laudo na participação dos demais. Local como está na capa da planilha (na de set/26, parte da coluna não confere com o nome do shopping).
+        ${fora.length ? `Na série histórica, fora da carteira atual: ${fora.map(esc).join(", ")}.` : ""}</div></div>
+    ${painelG("g-noi-ativo", "NOI caixa dos últimos 12 meses na participação do fundo, por shopping (R$) · gestora", "fii_gestora", "", "largo")}
+    ${painelG("g-ocup-ativo", "Taxa de ocupação por shopping, maiores participações no NOI (%, mensal) · gestora", "fii_gestora", "", "largo")}`;
+  const top = linhas.filter((x) => x.noi12p != null);
+  grafico(document.getElementById("g-noi-ativo"), { eixoEsq: "reais", janela: 40, rotulos: top.map((x) => x.nome), series: [
+    { nome: "NOI caixa 12m na participação", valores: top.map((x) => x.noi12p), tipo: "bar", cor: COR.verde }] });
+  grafico(document.getElementById("g-ocup-ativo"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "pctPronto",
+    series: linhas.slice(0, 6).map((x, j) => ({ nome: x.nome, valores: G.meses.map((m, i) => [`${m}-01`, s("ocupacao", x.nome)[i] != null ? s("ocupacao", x.nome)[i] * 100 : null]).filter(([, v]) => v != null),
+      tipo: "line", cor: PALETA_DATAS[j % PALETA_DATAS.length] })) });
+}
+
+function demonstrativosGestora(G) {
+  const R = G.resultado.rs_mil;
+  const comDado = R.meses.map((d, i) => [d, i]).filter(([, i]) => linhaG(R, "Resultado Total")[1][i] != null);
+  const linhasRes = R.linhas.filter(([, v, a]) => v.some((x) => x != null) || a.some((x) => x != null));
+  const anual = (k) => ((G.noi_portfolio[k] || {}).anual) || { periodos: [], linhas: [] };
+  const C_ = anual("caixa"), K_ = anual("competencia");
+  const tabNoi = (t) => tabelaG([["R$ mil", true], ...t.periodos.map((p) => [p])],
+    t.linhas.map(([n, v]) => `<tr${/^NOI$/.test(n) ? ' class="subtotal"' : ""}><td style="text-align:left">${esc(n)}</td>${v.map((x) => `<td>${x == null ? "—" : num(x / 1e3, 0)}</td>`).join("")}</tr>`));
+  return `<div class="painel largo" data-info="fii_gestora"><h2>Resultado gerencial do fundo (R$ mil por mês) · gestora</h2>
+      <div class="rolagem">${tabelaG([["", true], ...comDado.map(([d]) => [mesG(d)]), ...R.acumulados.map((a) => [a])],
+        linhasRes.map(([n, v, a]) => `<tr${/total|distribu/i.test(n) ? ' class="subtotal"' : ""}><td style="text-align:left;white-space:normal">${esc(n)}</td>${comDado.map(([, i]) => `<td>${v[i] == null ? "—" : num(v[i], 0)}</td>`).join("")}${a.map((x) => `<td>${x == null ? "—" : num(x, 0)}</td>`).join("")}</tr>`))}</div>
+      <div class="nota">${fonteG(G)} Demonstrativo gerencial da gestora (não auditado), ao lado das demonstrações auditadas; os dois não são comparados entre si.</div></div>
+    <div class="painel largo" data-info="fii_gestora"><h2>NOI do portfólio na participação do fundo, por ano: regime de caixa · gestora</h2><div class="rolagem">${tabNoi(C_)}</div></div>
+    <div class="painel largo" data-info="fii_gestora"><h2>NOI do portfólio na participação do fundo, por ano: regime de competência · gestora</h2><div class="rolagem">${tabNoi(K_)}</div>
+      <div class="nota">${fonteG(G)} ${esc(String(G.data_base).slice(0, 4))}: acumulado até a data-base.</div></div>`;
+}
+
 
 async function paginaFii(id) {
   const [f, geral] = await Promise.all([dados(`dados/fiis/${id}.json`), dados("dados/fiis.json").catch(() => null)]);
@@ -1142,9 +1267,6 @@ async function paginaFii(id) {
         { k: "spread", nome: "Spread DY 12m − NTN-B ~5 anos", hoje: R.spread, serie: serieT("spread"), med: par.mediana_spread, fmt: pp, tol: 0.2 },
         { k: "cap_implicito", nome: "Cap rate implícito", hoje: P.cap_valido ? P.cap_implicito : null, serie: serieT("cap_implicito"), med: par.mediana_cap_implicito, fmt: pct2, tol: 0.2 },
         ["Renda"],
-        { k: "rend", nome: "Rendimento mensal (R$/cota)", hoje: R.ult_rend, serie: rendT, fmt: (v) => (v == null ? "—" : `R$ ${num(v, 2)}`), tol: 0.01 },
-        { k: "receita", nome: "Receita de aluguel no trimestre (R$ mi)", hoje: ultimo(receitaT), serie: receitaT, fmt: (v) => (v == null ? "—" : num(v, 1)), tol: 0.5 },
-        { k: "cobertura", nome: "Resultado ÷ rendimentos (4 trimestres)", hoje: R.cobertura, serie: serieT("cobertura"), med: par.mediana_cobertura, fmt: vezes, tol: 0.02 },
         { k: "cobertura_recorrente", nome: "Resultado recorrente ÷ rendimentos (4 trimestres)", hoje: R.cobertura_recorrente, serie: serieT("cobertura_recorrente"),
           med: par.mediana_cobertura_recorrente, fmt: vezes, tol: 0.02 },
         ["Imóveis e risco"],
@@ -1226,10 +1348,6 @@ async function paginaFii(id) {
           break;
         }
       }
-      const cb = ind.cobertura;
-      if (cb.hoje != null && L.cobertura_min != null) sinal(cb.hoje < L.cobertura_min ? COR.vermelho : COR.verde,
-        cb.hoje < L.cobertura_min ? `Resultado dos últimos 4 trimestres cobre ${vezes(cb.hoje)} dos rendimentos declarados: o fundo distribuiu mais do que gerou.`
-          : `Resultado dos últimos 4 trimestres cobre ${vezes(cb.hoje)} dos rendimentos declarados.`);
       const cr = ind.cobertura_recorrente, r4 = renda.slice(-4);
       if (cr.hoje != null && L.cobertura_min != null && cr.hoje < L.cobertura_min) {
         const somaR = (k) => r4.reduce((a, x) => a + (x[k] || 0), 0) / 1e6;
@@ -1260,99 +1378,13 @@ async function paginaFii(id) {
             <th>Mediana do setor</th><th>12 meses</th><th style="text-align:left">Leitura</th></tr>${linhasSit.join("")}</table></div>
           <div class="nota">Faixa: barra cinza = menor e maior valor nos fins de trimestre dos últimos 5 anos; ponto = hoje (âmbar quando fora da faixa); traço = mediana
             do setor hoje. 12 meses: os últimos 5 fins de trimestre. Indicadores calculados pelo site (fórmulas no ⓘ).</div></div>
-        <div class="painel largo" data-info="fii_resumo_evolucao"><h2>Evolução com os acontecimentos do Histórico</h2>
-          <div class="grafico" id="fii-res-evo" style="height:760px"></div>
-          <div class="nota">Linha cheia: o fundo; tracejada: mediana dos fundos do setor em cada trimestre. No topo, emissões de cotas e compras e vendas de imóveis
-            informadas à CVM (passe o mouse para ver o que entrou no trimestre). Arraste a barra de baixo para mudar o período.</div></div>
-        <div class="painel" data-info="fii_resumo_sinais"><h2>Sinais automáticos</h2>
+        <div class="painel largo" data-info="fii_resumo_sinais"><h2>Sinais automáticos</h2>
           ${sinais.length ? sinais.map(([c, t]) => `<div style="display:flex;gap:8px;padding:4px 0;white-space:normal"><span style="width:9px;height:9px;border-radius:50%;background:${c};margin-top:4px;flex:none"></span><span>${esc(t)}</span></div>`).join("")
             : '<p class="sub">Nenhum indicador fora dos limites usados para o setor.</p>'}
           <div class="nota">Regras simples sobre os mesmos números (leitura dos dados, não recomendação). Limites do setor: ${esc(limTxt)}.</div></div>
-        <div class="painel" data-info="fii_resumo_setor"><h2>Posição no setor (${esc(setorNome)}): P/VP × DY 12m</h2><div class="grafico" id="fii-res-disp"></div>
-          <div class="nota">Cada ponto é um fundo de tijolo do mesmo setor de análise; linhas tracejadas = medianas do setor.</div></div>
       </div>`;
 
-      // evolução: gráficos pequenos na mesma linha do tempo
-      const PAIN = [["P/VP", serieT("pvp"), serieH("pvp"), "vezes"], ["DY 12m (%)", serieT("dy12"), serieH("dy12"), "pctPronto"],
-        ["Cap rate implícito (%)", serieT("cap_implicito"), serieH("cap_implicito"), "pctPronto"], ["Receita de aluguel (R$ mi no trimestre)", receitaT, null, "inteiro"],
-        ["Vacância física (%)", serieT("vacancia"), serieH("vacancia"), "pctPronto"], ["Receita vencendo em 12 meses (%)", serieT("vencendo_12m"), serieH("vencendo_12m"), "pctPronto"],
-        ["Dívida ÷ ativo (%)", serieT("divida_ativo"), serieH("divida_ativo"), "pctPronto"]];
-      const TIPOS_EV = [["Emissão de cotas", /^emiss[ãa]o de cotas$/i, "triangle", COR.verde, 3], ["Aquisição de imóvel", /^aquisi[çc][ãa]o de (im[óo]vel|terreno)$/i, "circle", COR.azul, 2],
-        ["Venda de imóvel", /^venda de im[óo]vel$/i, "diamond", COR.vermelho, 1]];
-      const eventos = (f.historico || []).map((e) => {
-        const t = TIPOS_EV.find(([, re]) => re.test(e.tipo || ""));
-        return t && (e.data || e.mes) ? { d: e.data || `${e.mes}-15`, tipo: t, titulo: e.titulo } : null;
-      }).filter(Boolean);
-      const todasDatas = [...PAIN.flatMap((p) => p[1].map(([d]) => d)), ...eventos.map((e) => e.d)].sort();
-      const xMin = todasDatas[0], xMax = (() => { const d = new Date(todasDatas[todasDatas.length - 1] || Date.now()); d.setMonth(d.getMonth() + 2); return d.toISOString().slice(0, 10); })();
-      const topo = 46, passo = 92, alt = 60;
-      const grids = [{ left: 70, right: 24, top: 22, height: 22 }, ...PAIN.map((_, i) => ({ left: 70, right: 24, top: topo + 22 + i * passo, height: alt }))];
-      const fmtTipo = (t, v) => (t === "inteiro" ? num(v, 1) : formatar(t, v));
-      const eTri = (d) => `${d.slice(0, 4)}-${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
-      const gE = echarts.init(document.getElementById("fii-res-evo")); graficos.push(gE);
-      gE.setOption({
-        backgroundColor: "transparent", textStyle: { fontFamily: "JetBrains Mono" }, animation: false,
-        title: PAIN.map((p, i) => ({ text: p[0], left: 70, top: topo + 4 + i * passo, textStyle: { color: COR.texto, fontSize: 11, fontWeight: 400 } })),
-        legend: { top: 0, left: 70, textStyle: { color: COR.texto, fontSize: 11 }, itemHeight: 8,
-          data: [C.ticker, `Mediana do setor (${setorNome})`, ...TIPOS_EV.map((t) => t[0])] },
-        axisPointer: { link: [{ xAxisIndex: "all" }], lineStyle: { color: COR.cinza } },
-        tooltip: { trigger: "axis", backgroundColor: "#151c25", borderColor: COR.borda, textStyle: { color: COR.texto, fontSize: 12 },
-          formatter: (itens) => {
-            const d = new Date(itens[0].axisValue).toISOString().slice(0, 10);
-            const linhas = PAIN.map((p, j) => {
-              const doPainel = itens.filter((i) => i.seriesType === "line" && i.value && i.value[2] === j && i.value[1] != null);
-              const fundo = doPainel.find((i) => i.seriesName === C.ticker), med = doPainel.find((i) => i.seriesName !== C.ticker);
-              return doPainel.length ? `${esc(p[0])}: <b>${fundo ? fmtTipo(p[3], fundo.value[1]) : "—"}</b>${med ? ` <span style="color:${COR.cinza}">· setor ${fmtTipo(p[3], med.value[1])}</span>` : ""}` : null;
-            }).filter(Boolean);
-            const evs = eventos.filter((e) => eTri(e.d) === eTri(d)).map((e) => `<span style="color:${e.tipo[3]}">●</span> ${esc(e.tipo[0])}: ${esc(e.titulo)}`);
-            return [`${triBR(d)} · ${dataBR(d)}`, ...linhas, ...(evs.length ? ["<i>No trimestre:</i>", ...evs] : [])].join("<br>");
-          } },
-        grid: grids,
-        xAxis: grids.map((_, i) => ({ type: "time", gridIndex: i, min: xMin, max: xMax, axisLine: { lineStyle: { color: COR.borda } },
-          axisTick: { show: i === grids.length - 1 }, axisLabel: { show: i === grids.length - 1, color: COR.cinza, hideOverlap: true }, splitLine: { show: false } })),
-        yAxis: [{ gridIndex: 0, show: false, min: 0, max: 4 }, ...PAIN.map((p, i) => ({ ...eixoValor(p[3], "left"), gridIndex: i + 1, splitNumber: 2 }))],
-        dataZoom: [{ type: "inside", xAxisIndex: grids.map((_, i) => i), startValue: ini5, filterMode: "none" },
-          { type: "slider", xAxisIndex: grids.map((_, i) => i), startValue: ini5, filterMode: "none", height: 16, bottom: 8, borderColor: COR.borda,
-            textStyle: { color: COR.cinza }, fillerColor: "rgba(240,180,41,.15)" }],
-        series: [
-          ...TIPOS_EV.map(([nome, , simb, cor, y]) => ({ name: nome, type: "scatter", xAxisIndex: 0, yAxisIndex: 0, symbol: simb, symbolSize: 8,
-            itemStyle: { color: cor }, data: eventos.filter((e) => e.tipo[0] === nome).map((e) => [e.d, y]) })),
-          ...PAIN.flatMap((p, i) => [
-            { name: C.ticker, type: "line", xAxisIndex: i + 1, yAxisIndex: i + 1, data: p[1].map(([d, v]) => [d, v, i]), showSymbol: false,
-              lineStyle: { color: COR.ambar, width: 2 }, itemStyle: { color: COR.ambar } },
-            ...(p[2] ? [{ name: `Mediana do setor (${setorNome})`, type: "line", xAxisIndex: i + 1, yAxisIndex: i + 1, data: p[2].map(([d, v]) => [d, v, i]),
-              showSymbol: false, lineStyle: { color: COR.cinza, width: 1.5, type: "dashed" }, itemStyle: { color: COR.cinza } }] : [])]),
-        ],
-      });
 
-      const nCsv = (v) => (v == null || !isFinite(v) ? "" : String(v).replace(".", ","));
-      document.getElementById("fii-res-evo").csv = () => {
-        const mapas = PAIN.map((p) => [Object.fromEntries(p[1]), p[2] ? Object.fromEntries(p[2]) : null]);
-        const datasCsv = [...new Set(PAIN.flatMap((p) => [...p[1], ...(p[2] || [])].map(([d]) => d)))].sort();
-        const cab = ["Data", ...PAIN.flatMap((p) => [`${p[0]} · ${C.ticker}`, ...(p[2] ? [`${p[0]} · mediana do setor`] : [])])];
-        const linhas = datasCsv.map((d) => [d, ...mapas.flatMap(([a, b]) => [nCsv(a[d]), ...(b ? [nCsv(b[d])] : [])])].join(";"));
-        const evs = [...eventos].sort((x, y) => x.d.localeCompare(y.d)).map((e) => [e.d, e.tipo[0], `"${String(e.titulo).replace(/"/g, "'")}"`].join(";"));
-        return [cab.join(";"), ...linhas, "", "Data;Acontecimento;Descrição", ...evs].join("\r\n");
-      };
-
-      // posição no setor
-      const pares =((geral && geral.fundos) || []).filter((x) => x.setor === S.setor && x.pvp != null && x.dy12 != null && x.pvp < 2 && x.dy12 < 25);
-      const gD = echarts.init(document.getElementById("fii-res-disp")); graficos.push(gD);
-      document.getElementById("fii-res-disp").csv = () => ["Fundo;Nome;P/VP;DY 12m (%)",
-        ...pares.map((x) => [x.ticker, `"${String(x.nome || "").replace(/"/g, "'")}"`, nCsv(x.pvp), nCsv(x.dy12)].join(";"))].join("\r\n");
-      const ponto = (x) => ({ value: [x.pvp, x.dy12, x.ticker, x.nome], label: { show: x.ticker === C.ticker, formatter: x.ticker, position: "right", color: COR.texto, fontSize: 11 } });
-      gD.setOption({ backgroundColor: "transparent", textStyle: { fontFamily: "JetBrains Mono" }, grid: { left: 56, right: 24, top: 34, bottom: 46 },
-        tooltip: { backgroundColor: "#151c25", borderColor: COR.borda, textStyle: { color: COR.texto, fontSize: 12 },
-          formatter: (p) => `<b>${esc(p.value[2])}</b> · ${esc(p.value[3] || "")}<br>P/VP ${num(p.value[0], 2)}x · DY 12m ${num(p.value[1], 2)}%` },
-        xAxis: { type: "value", name: "P/VP", nameLocation: "middle", nameGap: 28, scale: true, nameTextStyle: { color: COR.cinza },
-          axisLabel: { color: COR.cinza, formatter: (v) => `${num(v, 1)}x` }, splitLine: { lineStyle: { color: COR.grade } } },
-        yAxis: { type: "value", name: "DY 12m (%)", scale: true, nameTextStyle: { color: COR.cinza }, axisLabel: { color: COR.cinza, formatter: (v) => `${num(v, 0)}%` },
-          splitLine: { lineStyle: { color: COR.grade } } },
-        series: [{ type: "scatter", name: "Fundos do setor", data: pares.filter((x) => x.ticker !== C.ticker).map(ponto), symbolSize: 7, itemStyle: { color: COR.cinza, opacity: 0.7 },
-          markLine: { silent: true, symbol: "none", lineStyle: { type: "dashed", color: COR.cinza }, label: { color: COR.cinza, fontSize: 10, position: "insideEndTop" },
-            data: [...(par.mediana_pvp != null ? [{ xAxis: par.mediana_pvp, label: { formatter: `mediana ${num(par.mediana_pvp, 2)}x` } }] : []),
-              ...(par.mediana_dy12 != null ? [{ yAxis: par.mediana_dy12, label: { formatter: `mediana ${num(par.mediana_dy12, 2)}%` } }] : [])] } },
-        { type: "scatter", name: C.ticker, data: pares.filter((x) => x.ticker === C.ticker).map(ponto), symbolSize: 12, itemStyle: { color: COR.ambar } }] });
     },
     acompanhamento: () => {
       if (!f.acompanhado) {
@@ -1461,78 +1493,58 @@ async function paginaFii(id) {
       aoEscolher("grp-hist", (k) => { grupo = k; desenhar(); });
       desenhar();
     },
-    indicadores: () => {
+    indicadores: async () => {
+      // Indicadores enxutos: uma tabela curta (hoje, 12 meses atrás, faixa de 5 anos, mediana do setor) e até 4 gráficos por bloco
       const REF = (geral && geral.referencias) || { cdi_mes: [], ipca_mes: [], ntnb5: [] };
-      const pares = ((geral && geral.fundos) || []).filter((x) => x.setor === S.setor);
-      const posicao = (campo, valor, maiorPrimeiro = true) => {
-        const v = pares.map((x) => x[campo]).filter((x) => x != null && isFinite(x));
-        if (valor == null || !v.length) return "—";
-        return `${v.filter((x) => (maiorPrimeiro ? x > valor : x < valor)).length + 1}º de ${v.length}`;
+      const GI = f.gestora ? await dados(`dados/fiis/gestora/${id}.json`).catch(() => null) : null;
+      const T = f.indicadores_tri || { datas: [] };
+      const serieT = (k) => T.datas.map((d, i) => [d, T[k] ? T[k][i] : null]).filter(([, v]) => v != null);
+      const ini5 = desde(5);
+      const ha12 = (s) => { if (!s.length) return null; const alvo = new Date(s[s.length - 1][0]); alvo.setDate(alvo.getDate() - 360); const a = alvo.toISOString().slice(0, 10);
+        let v = null; s.forEach(([d, x]) => { if (d <= a) v = x; }); return v; };
+      const faixa5 = (s) => { const v = s.filter(([d]) => d >= ini5).map(([, x]) => x).filter((x) => x != null && isFinite(x)); return v.length >= 4 ? [Math.min(...v), Math.max(...v)] : null; };
+      const linha = (nome, hoje, serie, med, fmt, info = "") => {
+        const fx = serie ? faixa5(serie) : null;
+        return `<tr><td style="text-align:left;white-space:normal">${nome}${info ? ` <span class="sub">(${info})</span>` : ""}</td><td style="color:var(--texto-forte)">${fmt(hoje)}</td>
+          <td class="sub">${serie ? fmt(ha12(serie)) : "—"}</td><td class="sub">${fx ? `${fmt(fx[0])} a ${fmt(fx[1])}` : "—"}</td><td class="sub">${med != null ? fmt(med) : "—"}</td></tr>`;
       };
-      const linhaI = (rot, fundo, setor = "", pos = "", info = "") => `<tr><td style="text-align:left;white-space:normal" class="sub">${rot}${info ? ` <span class="sub">(${info})</span>` : ""}</td>
-        <td>${fundo}</td><td class="sub">${setor}</td><td class="sub">${pos}</td></tr>`;
-      const tabI = (titulo, info, linhas, nota = "") => `<div class="painel largo" data-info="${info}"><h2>${titulo}</h2><div class="rolagem">${tabela(
-        [["Indicador", true], ["Fundo"], ["Mediana do setor"], ["Posição no setor"]], linhas)}</div>${nota ? `<div class="nota">${nota}</div>` : ""}</div>`;
-      const aFazer = '<span class="sub">a preencher</span>';
-      const preco = f.preco.valor, ultR = renda[renda.length - 1] || {};
-      const avP = (P.alertas || []).length ? "⚠ " : "";
+      const tabelaI = (titulo, info, linhas, nota) => `<div class="painel largo" data-info="${info}"><h2>${titulo}</h2><div class="rolagem">${tabela(
+        [["Indicador", true], ["Hoje"], ["12 meses atrás"], ["Faixa de 5 anos"], ["Mediana do setor"]], linhas)}</div><div class="nota">${nota}</div></div>`;
+      const reaisC = (v) => (v == null ? "—" : `R$ ${num(v, 2)}`), pct1 = (v) => pctPronto(v, 1), pct2 = (v) => pctPronto(v, 2), pp = (v) => (v == null ? "—" : `${num(v, 2)} p.p.`);
       const idxMes = (m) => { let k = -1; M.datas.forEach((d, i) => { if (d.slice(0, 7) <= m) k = i; }); return k; };
-
-      // rendimento
-      const rend12 = ultMes ? soma12(ultMes) : null, media12 = rend12 != null ? rend12 / 12 : null;
-      const dyUlt = R.ult_rend != null && preco ? (R.ult_rend * 12 / preco) * 100 : null;
+      const rendM = meses.map((m) => [`${m}-01`, porMes[m]]);
+      const media12S = meses.filter((m) => meses.filter((x) => x <= m && x > umAno(m)).length >= 10).map((m) => [`${m}-01`, soma12(m) / 12]);
+      const porCota = renda.map((q) => { const k = idxMes(q.data.slice(0, 7)), cotas = k >= 0 ? M.cotas[k] : null;
+        return [q.data, q.recorrente != null && cotas ? q.recorrente / cotas / 3 : null]; }).filter(([, v]) => v != null);
       const ntnbPorMes = Object.fromEntries(REF.ntnb5);
       const spreadSerie = dy12.map(([d, v]) => [d, ntnbPorMes[d.slice(0, 7)] != null ? v - ntnbPorMes[d.slice(0, 7)] : null]).filter(([, v]) => v != null);
-      const ntnbHoje = f.ntnb ? f.ntnb.taxa : null;
-      const porCota = renda.map((q) => {
-        const k = idxMes(q.data.slice(0, 7)), cotas = k >= 0 ? M.cotas[k] : null;
-        const fim = q.data.slice(0, 7), ini = (() => { const d = new Date(`${fim}-15`); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 7); })();
-        const pago = meses.filter((m) => m >= ini && m <= fim).reduce((s, m) => s + porMes[m], 0);
-        return { data: q.data, resultado: q.resultado != null && cotas ? q.resultado / cotas / 3 : null, pago: pago / 3,
-          recorrente: q.recorrente != null && cotas ? q.recorrente / cotas / 3 : null };
-      });
-      const pcUlt = porCota[porCota.length - 1] || {};
-
-      // preço e retorno
       const mPvp = marcasMedia(pvp, 5);
       const indice = (() => {  // retorno total: rendimentos reinvestidos na cotação da semana da data-com
         if (!cot.datas.length) return [];
         let q = 1, j = 0; const rend = [...f.rendimentos].sort((a, b) => a[0].localeCompare(b[0])); const out = [];
         while (j < rend.length && rend[j][0] <= cot.datas[0]) j++;
-        cot.datas.forEach((d, i) => {
-          let soma = 0; while (j < rend.length && rend[j][0] <= d) soma += rend[j++][1];
-          if (soma && cot.fechamento[i]) q *= 1 + soma / cot.fechamento[i];
-          out.push([d, q * cot.fechamento[i]]);
-        });
-        const base = out[0][1]; return out.map(([d, v]) => [d, (v / base) * 100]);
+        cot.datas.forEach((d, i) => { let soma = 0; while (j < rend.length && rend[j][0] <= d) soma += rend[j++][1];
+          if (soma && cot.fechamento[i]) q *= 1 + soma / cot.fechamento[i]; out.push([d, q * cot.fechamento[i]]); });
+        return out;
       })();
-      const acum = (serie, iniMes, fimMes) => { const v = serie.filter(([m]) => m > iniMes && m <= fimMes); return v.length ? (v.reduce((p, [, x]) => p * (1 + x / 100), 1) - 1) * 100 : null; };
-      const janelas = [["12 meses", desde(1)], ["3 anos", desde(3)], ["5 anos", desde(5)], ["Desde 2016", "2016-01-01"]].map(([rot, ini]) => {
+      const acum = (serie, iniMes, fimMes) => { const v = serie.filter(([m]) => m > iniMes && m <= fimMes); return v.length ? (v.reduce((p_, [, x]) => p_ * (1 + x / 100), 1) - 1) * 100 : null; };
+      const janelas = [["12 meses", desde(1)], ["3 anos", desde(3)], ["5 anos", desde(5)]].map(([rot, ini]) => {
         const a = indice.find(([d]) => d >= ini), b = indice[indice.length - 1];
-        if (!a || !b || a === b) return [rot, null, null, null, null];
-        const ret = (b[1] / a[1] - 1) * 100, iniM = a[0].slice(0, 7), fimM = b[0].slice(0, 7);
-        return [`${rot} <span class="sub">(desde ${dataBR(a[0])})</span>`, ret, acum(REF.cdi_mes, iniM, fimM), acum(REF.ipca_mes, iniM, fimM)];
-      });
-      const vpVar12 = n >= 12 && M.vp_cota[n - 12] ? (vp / M.vp_cota[n - 12] - 1) * 100 : null;
-      const reav4 = renda.slice(-4).reduce((s, x) => s + (x.reavaliacao || 0), 0);
-      const taxa12 = M.taxa_adm.slice(-12).filter((x) => x != null);
-      const taxaEf = taxa12.length === 12 ? taxa12.reduce((s, x) => s + x, 0) : null;
-      const r4 = renda.slice(-4), desp4 = r4.reduce((s, x) => s + (x.despesas || 0), 0), rec4 = r4.reduce((s, x) => s + (x.receita_aluguel || 0), 0);
-      const despRec = rec4 > 0 && r4.some((x) => x.despesas != null) ? (desp4 / rec4) * 100 : null;
-
+        if (!a || !b || a === b) return null;
+        return `${rot}: <b>${num((b[1] / a[1] - 1) * 100, 1)}%</b> (CDI ${num(acum(REF.cdi_mes, a[0].slice(0, 7), b[0].slice(0, 7)), 1)}%, IPCA ${num(acum(REF.ipca_mes, a[0].slice(0, 7), b[0].slice(0, 7)), 1)}%)`;
+      }).filter(Boolean).join(" · ");
       // operacionais
-      const r5 = renda[renda.length - 5];
-      const cresc12 = ultR.receita_aluguel && r5 && r5.receita_aluguel ? (ultR.receita_aluguel / r5.receita_aluguel - 1) * 100 : null;
-      const ultAbl = rsAbl[rsAbl.length - 1];
+      const triS = (k) => f.trimestral.map((x) => [x.data, x[k]]).filter(([, v]) => v != null);
+      const receitaS = renda.map((x) => [x.data, x.receita_aluguel]).filter(([, v]) => v != null);
       const MEIO = { "até 3 meses": 1.5, "acima de 36 meses": 36 };
       const meio = (k) => MEIO[k] ?? (() => { const m = k.match(/(\d+) a (\d+)/); return m ? (Number(m[1]) + Number(m[2])) / 2 : null; })();
-      const vencValidos = K.vencimentos.filter(([k, v]) => v && meio(k) != null);
-      const somaV = vencValidos.reduce((s, [, v]) => s + v, 0);
-      const wault = somaV ? vencValidos.reduce((s, [k, v]) => s + v * meio(k), 0) / somaV / 12 : null;
-      const somaFaixas = (lista) => K.vencimentos.filter(([k]) => lista.includes(k)).reduce((s, [, v]) => s + (v || 0), 0);
-      const venc12 = K.vencimentos.length ? somaFaixas(["até 3 meses", "3 a 6 meses", "6 a 9 meses", "9 a 12 meses"]) : null;
-      const venc24 = K.vencimentos.length ? venc12 + somaFaixas(["12 a 15 meses", "15 a 18 meses", "18 a 21 meses", "21 a 24 meses"]) : null;
-      const top1 = f.imoveis[0], top5 = f.imoveis.slice(0, 5).reduce((s, i) => s + (i.receita || 0), 0);
+      const vv = K.vencimentos.filter(([k, v]) => v && meio(k) != null), sv = vv.reduce((s_, [, v]) => s_ + v, 0);
+      const wault = sv ? vv.reduce((s_, [k, v]) => s_ + v * meio(k), 0) / sv / 12 : null;
+      const gT = (k) => (GI && GI.ativos[k] && GI.ativos[k].total ? GI.meses.map((m, i) => [`${m}-01`, GI.ativos[k].total[i] != null ? GI.ativos[k].total[i] * 100 : null]).filter(([, v]) => v != null) : []);
+      const ultS = (s) => (s.length ? s[s.length - 1][1] : null);
+      const ip = REF.ipca_mes || [];
+      const ipca12 = ip.map(([m], i) => (i >= 11 ? [`${m}-01`, (ip.slice(i - 11, i + 1).reduce((p_, [, x]) => p_ * (1 + x / 100), 1) - 1) * 100] : null)).filter(Boolean);
+      const fonteG_ = GI ? ` Ocupação, SSR e SSS: planilha de fundamentos da gestora (${esc(GI.gestora)}, data-base ${mesBR(`${GI.data_base}-01`)}).` : "";
 
       const desenhar = (k) => {
         limparGraficos();
@@ -1540,155 +1552,69 @@ async function paginaFii(id) {
         const el = document.getElementById("indic-conteudo");
         if (k === "financeiros") {
           el.innerHTML = `
-            ${tabI("Rendimento", "fii_dy", [
-              linhaI("DY 12m sobre a cotação", pctPronto(R.dy12, 2), pctPronto(par.mediana_dy12, 2), posicao("dy12", R.dy12)),
-              linhaI("DY 12m sobre o valor patrimonial da cota", pctPronto(dyCotaHoje, 2)),
-              linhaI("DY do último rendimento anualizado", pctPronto(dyUlt, 2), "", "", "último × 12 ÷ cotação"),
-              linhaI("Último rendimento × média de 12 meses", R.ult_rend != null && media12 ? `R$ ${num(R.ult_rend, 2)} × R$ ${num(media12, 2)} <span class="sub">(${num((R.ult_rend / media12 - 1) * 100, 1)}%)</span>` : "—"),
-              linhaI(`Spread DY 12m − NTN-B ~5 anos${f.ntnb ? ` (${num(ntnbHoje, 2)}%)` : ""}`, R.dy12 != null && ntnbHoje != null ? `${num(R.dy12 - ntnbHoje, 2)} p.p.` : "—",
-                par.mediana_dy12 != null && ntnbHoje != null ? `${num(par.mediana_dy12 - ntnbHoje, 2)} p.p.` : ""),
-              linhaI(`Resultado por cota × rendimento por cota, por mês (${triBR(pcUlt.data)})`, pcUlt.resultado != null ? `R$ ${num(pcUlt.resultado, 2)} × R$ ${num(pcUlt.pago, 2)}` : "—"),
-              linhaI("Distribuído ÷ resultado (semestre)", (() => { const x = [...renda].reverse().find((q) => q.payout_semestre != null); return x ? `${num(x.payout_semestre, 1)}% <span class="sub">(${triBR(x.data)})</span>` : "—"; })()),
-              linhaI("Resultado ÷ rendimentos declarados (4 trimestres)", vezes(R.cobertura), vezes(par.mediana_cobertura), posicao("cobertura", R.cobertura)),
-              linhaI("Resultado recorrente ÷ rendimentos declarados (4 trimestres)", vezes(R.cobertura_recorrente), vezes(par.mediana_cobertura_recorrente),
-                posicao("cobertura_recorrente", R.cobertura_recorrente), "sem venda de imóveis, de títulos e ajustes")])}
-            ${painelG("fii-rend", "Rendimentos por cota (R$, mês da data-com) e média de 12 meses", "fii_dy")}
-            ${painelG("fii-dy", "Dividend yield 12m sobre a cotação e sobre o valor patrimonial (%)", "fii_dy")}
-            ${painelG("fii-spread", "Spread DY 12m − NTN-B ~5 anos (p.p.)", "fii_spread")}
-            ${painelG("fii-porcota", "Resultado por cota × rendimento pago por cota (R$ por mês, trimestral)", "fii_renda_trimestral")}
-            ${painelG("fii-origem", "Resultado pelo caixa por origem × rendimentos declarados (R$, trimestral)", "fii_resultado_origem")}
-            ${tabI("Preço e retorno", "fii_preco_implicito", [
-              linhaI("P/VP", vezes(R.pvp), vezes(par.mediana_pvp), posicao("pvp", R.pvp)),
-              linhaI("P/VP: média de 5 anos (± 1 desvio)", mPvp ? `${vezes(mPvp.m)} <span class="sub">(${vezes(mPvp.m - mPvp.dp)} a ${vezes(mPvp.m + mPvp.dp)})</span>` : "—"),
-              linhaI("Cap rate implícito no preço", P.cap_implicito != null ? `${avP}${pctPronto(P.cap_implicito, 2)}` : "—", pctPronto(par.mediana_cap_implicito, 2), posicao("cap_implicito", P.cap_valido ? P.cap_implicito : null)),
-              linhaI("Cap rate do laudo", P.cap_laudo != null ? `${avP}${pctPronto(P.cap_laudo, 2)}` : "—", pctPronto(par.mediana_cap_laudo, 2))],
-              (P.alertas || []).length ? `⚠ ${P.alertas.map(esc).join(" ")}` : "")}
-            <div class="painel largo" data-info="fii_retorno"><h2>Retorno total (cotação + rendimentos reinvestidos)</h2><div class="rolagem">${tabela(
-              [["Período", true], ["Fundo"], ["CDI"], ["IPCA"], ["IFIX"]],
-              janelas.map(([rot, ret, cdi, ipca]) => `<tr><td style="text-align:left">${rot}</td><td class="${ret < 0 ? "neg" : ""}">${pctPronto(ret, 1)}</td>
-                <td>${pctPronto(cdi, 1)}</td><td>${pctPronto(ipca, 1)}</td><td class="sub">a preencher</td></tr>`))}</div>
-              <div class="nota">Cotação semanal (Yahoo, não oficial) com cada rendimento reinvestido na cotação da semana da data-com; CDI e IPCA acumulados nos meses do
-                período (Banco Central e IBGE, já usados no site). IFIX: fonte a pesquisar.</div></div>
+            ${tabelaI("Indicadores financeiros", "fii_indicadores_fin", [
+              linha("Rendimento mensal", R.ult_rend, rendM, null, reaisC, R.ult_rend_data ? `data-com ${dataBR(R.ult_rend_data)}` : ""),
+              linha("Média mensal de 12 meses", media12S.length ? media12S[media12S.length - 1][1] : null, media12S, null, reaisC),
+              linha("DY 12m sobre a cotação", R.dy12, serieT("dy12"), par.mediana_dy12, pct2),
+              linha("DY 12m sobre o valor patrimonial", dyCotaHoje, dyCota, null, pct2),
+              linha("Spread DY 12m − NTN-B ~5 anos", R.spread, serieT("spread"), par.mediana_spread, pp),
+              linha("Resultado recorrente ÷ rendimentos (4 trimestres)", R.cobertura_recorrente, serieT("cobertura_recorrente"), par.mediana_cobertura_recorrente, vezes),
+              linha("P/VP", R.pvp, serieT("pvp"), par.mediana_pvp, vezes),
+              linha("Dívida ÷ ativo", P.divida_ativo, serieT("divida_ativo"), par.mediana_divida_ativo, pct1)],
+              `Rendimento: avisos de rendimentos do Fundos.NET (Yahoo, não oficial, só antes do primeiro aviso lido). Faixa de 5 anos: menor e maior valor nos fins de trimestre (ou meses).
+               Fórmulas no ⓘ.`)}
+            ${painelG("fii-rend", "Rendimento por cota (R$, mês da data-com) e resultado recorrente por cota (R$ por mês, trimestral)", "fii_indicadores_fin")}
+            ${painelG("fii-dy", "DY 12m sobre a cotação e spread sobre a NTN-B ~5 anos (%)", "fii_indicadores_fin")}
             ${painelG("fii-pvp", "P/VP com a média de 5 anos e a faixa de ± 1 desvio", "fii_pvp")}
-            ${painelG("fii-retorno", "Retorno total × CDI × IPCA (base 100)", "fii_retorno")}
-            ${tabI("Patrimônio e custo", "fii_taxas", [
-              linhaI("Patrimônio líquido", reais(M.pl[n])), linhaI("Cotistas", num(M.cotistas[n], 0)),
-              linhaI("Variação do valor patrimonial da cota em 12 meses", vpVar12 != null ? `${num(vpVar12, 1)}%` : "—"),
-              linhaI("Reavaliação dos imóveis nos últimos 4 trimestres", renda.length ? `R$ ${mi(reav4)} mi <span class="sub">(${num((reav4 / M.pl[n]) * 100, 1)}% do patrimônio)</span>` : "—"),
-              linhaI("Taxa de administração efetiva (12 meses)", taxaEf != null ? `${num(taxaEf, 2)}% do patrimônio` : "—"),
-              linhaI("Despesas do fundo ÷ receita de aluguel (4 trimestres)", pctPronto(despRec, 1)),
-              linhaI("Passivo ÷ ativo", pctPronto(P.passivo_ativo, 1), pctPronto(par.mediana_passivo_ativo, 1), posicao("passivo_ativo", P.passivo_ativo)),
-              linhaI("Dívida ÷ ativo (securitização e aquisição de imóveis)", pctPronto(P.divida_ativo, 1))])}
-            ${painelG("fii-pl", "Patrimônio líquido (R$) e número de cotistas", "fii_cadastro")}
-            ${painelG("fii-cot", "Cotação × valor patrimonial da cota (R$)", "fii_cotacao")}
-            ${painelG("fii-reav", "Reavaliação dos imóveis por trimestre (R$)", "fii_taxas")}
-            ${painelG("fii-desp", "Despesas do fundo ÷ receita de aluguel (%, trimestral)", "fii_taxas")}`;
-          const media12Serie = meses.map((m) => [`${m}-01`, soma12(m) / Math.min(12, meses.filter((x) => x <= m && x > umAno(m)).length || 1)]);
+            ${painelG("fii-retorno", "Retorno total × CDI × IPCA (base 100, 5 anos)", "fii_retorno", janelas ? `<div class="nota">${janelas}</div>` : "")}`;
           grafico(document.getElementById("fii-rend"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "preco", series: [
-            { nome: "Rendimento por cota", valores: meses.map((m) => [`${m}-01`, porMes[m]]), tipo: "bar", cor: COR.verde },
-            { nome: "Média de 12 meses", valores: media12Serie, tipo: "line", cor: COR.ambar }] });
+            { nome: "Rendimento por cota", valores: rendM, tipo: "bar", cor: COR.verde },
+            { nome: "Resultado recorrente por cota por mês", valores: porCota, tipo: "line", cor: COR.ambar }] });
           grafico(document.getElementById("fii-dy"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "pctPronto", series: [
             { nome: "DY 12m sobre a cotação", valores: dy12, tipo: "line", cor: COR.verde },
-            { nome: "DY 12m sobre o valor patrimonial", valores: dyCota, tipo: "line", cor: COR.azul }] });
-          grafico(document.getElementById("fii-spread"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "pctPronto", series: [
-            { nome: "Spread DY 12m − NTN-B", valores: spreadSerie, tipo: "line", cor: COR.ambar },
-            { nome: "Zero", valores: spreadSerie.map(([d]) => [d, 0]), tipo: "line", tracejado: true, cor: COR.cinza }] });
-          grafico(document.getElementById("fii-porcota"), { xTempo: true, eixoEsq: "preco", series: [
-            { nome: "Resultado por cota por mês", valores: porCota.map((x) => [x.data, x.resultado]), tipo: "bar", cor: COR.azul },
-            { nome: "Rendimento pago por cota por mês", valores: porCota.map((x) => [x.data, x.pago]), tipo: "bar", cor: COR.verde },
-            { nome: "Resultado recorrente por cota por mês", valores: porCota.map((x) => [x.data, x.recorrente]), tipo: "line", cor: COR.ambar }] });
-          const somaO = (x, ks) => ks.reduce((a, k) => a + (x[k] || 0), 0);
-          const comOrigem = renda.filter((x) => x.recorrente != null);
-          grafico(document.getElementById("fii-origem"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "reais", series: [
-            { nome: "Aluguel", valores: comOrigem.map((x) => [x.data, x.receita_aluguel_caixa]), tipo: "bar", pilha: "o", cor: COR.verde },
-            { nome: "Aplicações, títulos e outras receitas", valores: comOrigem.map((x) => [x.data, somaO(x, ["outras_imoveis", "tvm_outros", "liquidez", "outros_resultado"])]), tipo: "bar", pilha: "o", cor: COR.azul },
-            { nome: "Venda de imóveis (não recorrente)", valores: comOrigem.map((x) => [x.data, x.venda_imoveis]), tipo: "bar", pilha: "o", cor: COR.ambar },
-            { nome: "Venda de títulos e ajustes (não recorrente)", valores: comOrigem.map((x) => [x.data, somaO(x, ["venda_tvm", "ajuste_valor"])]), tipo: "bar", pilha: "o", cor: COR.roxo },
-            { nome: "Despesas do fundo", valores: comOrigem.map((x) => [x.data, x.despesas_caixa]), tipo: "bar", pilha: "o", cor: COR.vermelho },
-            { nome: "Resultado recorrente", valores: comOrigem.map((x) => [x.data, x.recorrente]), tipo: "line", cor: COR.texto },
-            { nome: "Rendimentos declarados", valores: comOrigem.filter((x) => x.distribuido != null).map((x) => [x.data, x.distribuido]), tipo: "line", tracejado: true, cor: COR.ciano }] });
+            { nome: "Spread sobre a NTN-B", valores: spreadSerie, tipo: "line", cor: COR.ambar }] });
           grafico(document.getElementById("fii-pvp"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "vezes", series: [
             { nome: "P/VP", valores: pvp, tipo: "line", cor: COR.azul },
             ...(mPvp ? [{ nome: "Média de 5 anos", valores: pvp.map(([d]) => [d, mPvp.m]), tipo: "line", tracejado: true, cor: COR.ambar },
               { nome: "+1 desvio", valores: pvp.map(([d]) => [d, mPvp.m + mPvp.dp]), tipo: "line", tracejado: true, cor: COR.cinza },
               { nome: "−1 desvio", valores: pvp.map(([d]) => [d, mPvp.m - mPvp.dp]), tipo: "line", tracejado: true, cor: COR.cinza }] : [])] });
-          const ini5 = indice.find(([d]) => d >= desde(5));
-          if (ini5) {
-            const base = ini5[1], m0 = ini5[0].slice(0, 7);
-            const acumSerie = (s) => { let v = 100; return [[`${m0}-01`, 100], ...s.filter(([m]) => m > m0).map(([m, x]) => [`${m}-01`, (v *= 1 + x / 100)])]; };
+          const ini = indice.find(([d]) => d >= desde(5));
+          if (ini) {
+            const base = ini[1], m0 = ini[0].slice(0, 7);
+            const acumS = (s_) => { let v = 100; return [[`${m0}-01`, 100], ...s_.filter(([m]) => m > m0).map(([m, x]) => [`${m}-01`, (v *= 1 + x / 100)])]; };
             grafico(document.getElementById("fii-retorno"), { xTempo: true, eixoEsq: "inteiro", series: [
-              { nome: `${C.ticker} (retorno total)`, valores: indice.filter(([d]) => d >= ini5[0]).map(([d, v]) => [d, (v / base) * 100]), tipo: "line", cor: COR.verde },
-              { nome: "CDI", valores: acumSerie(REF.cdi_mes), tipo: "line", cor: COR.azul },
-              { nome: "IPCA", valores: acumSerie(REF.ipca_mes), tipo: "line", cor: COR.ambar }] });
+              { nome: `${C.ticker} (retorno total)`, valores: indice.filter(([d]) => d >= ini[0]).map(([d, v]) => [d, (v / base) * 100]), tipo: "line", cor: COR.verde },
+              { nome: "CDI", valores: acumS(REF.cdi_mes), tipo: "line", cor: COR.azul },
+              { nome: "IPCA", valores: acumS(REF.ipca_mes), tipo: "line", cor: COR.ambar }] });
           }
-          grafico(document.getElementById("fii-pl"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "reais", eixoDir: "inteiro", limitesEsq: [0, null], series: [
-            { nome: "Patrimônio líquido", valores: M.datas.map((d, i) => [d, M.pl[i]]), tipo: "bar", cor: COR.azul },
-            { nome: "Cotistas", valores: M.datas.map((d, i) => [d, M.cotistas[i]]), tipo: "line", eixo: "dir", cor: COR.ambar }] });
-          grafico(document.getElementById("fii-cot"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "preco", series: [
-            { nome: "Cotação (semanal, Yahoo)", valores: cot.datas.map((d, i) => [d, cot.fechamento[i]]), tipo: "line", cor: COR.azul },
-            { nome: "Valor patrimonial da cota (CVM)", valores: M.datas.map((d, i) => [d, M.vp_cota[i]]), tipo: "line", cor: COR.ambar }] });
-          grafico(document.getElementById("fii-reav"), { xTempo: true, eixoEsq: "reais", series: [
-            { nome: "Reavaliação (ajuste a valor justo)", valores: renda.map((x) => [x.data, x.reavaliacao]), tipo: "bar", cor: COR.azul }] });
-          grafico(document.getElementById("fii-desp"), { xTempo: true, eixoEsq: "pctPronto", series: [
-            { nome: "Despesas ÷ receita", valores: renda.map((x) => [x.data, x.despesas != null && x.receita_aluguel ? (x.despesas / x.receita_aluguel) * 100 : null]).filter(([, v]) => v != null), tipo: "line", cor: COR.vermelho }] });
-        } else if (k === "operacionais") {
-          el.innerHTML = `
-            ${tabI("Receita", "fii_operacional", [
-              linhaI(`Receita de aluguel no trimestre (${triBR(ultR.data)})`, ultR.receita_aluguel != null ? `R$ ${mi(ultR.receita_aluguel)} mi` : "—"),
-              linhaI("Crescimento da receita em 12 meses", cresc12 != null ? `${num(cresc12, 1)}%` : "—"),
-              linhaI("Receita anualizada por m² de ABL", ultAbl ? `R$ ${num(ultAbl[1], 0)}` : "—"),
-              linhaI("SSR (aluguel nos mesmos imóveis)", aFazer, "", "", "relatórios gerenciais")])}
-            ${painelG("fii-receita", "Receita de aluguel por trimestre (R$)", "fii_renda_trimestral")}
-            ${painelG("fii-rsabl", "Receita anualizada por m² de ABL (R$)", "fii_operacional")}
-            ${tabI("Ocupação e contratos", "fii_contratos", [
-              linhaI("Imóveis prontos para renda", num(tri.imoveis, 0)), linhaI("ABL (m²)", num(tri.area, 0)),
-              linhaI("Vacância física", `${vacAviso ? "⚠ " : ""}${pctPronto(tri.vacancia_fisica, 1)}`, pctPronto(par.mediana_vacancia, 1), posicao("vacancia", vacAviso ? null : tri.vacancia_fisica, false)),
-              linhaI("Inadimplência", pctPronto(tri.inadimplencia, 1), pctPronto(par.mediana_inadimplencia, 1), posicao("inadimplencia", tri.inadimplencia, false)),
-              linhaI("Vacância financeira", aFazer, "", "", "relatórios gerenciais"),
-              linhaI("Prazo médio dos contratos (WAULT aproximado)", wault != null ? `${num(wault, 1)} anos` : "—", "", "", "piso: acima de 36 meses conta como 36"),
-              linhaI("Receita que vence em 12 meses", pctPronto(venc12, 1)), linhaI("Receita que vence em 24 meses", pctPronto(venc24, 1)),
-              linhaI("Receita por indexador", K.indexadores.length ? K.indexadores.map(([i, v]) => `${i} ${num(v, 0)}%`).join(" · ") : "—"),
-              linhaI("Maior imóvel na receita", top1 ? `${num(top1.receita, 1)}% <span class="sub">(${esc(top1.nome || "")})</span>` : "—"),
-              linhaI("5 maiores imóveis na receita", `${num(top5, 1)}%`),
-              linhaI("Maior setor de locatários", f.setores_inquilinos[0] ? `${esc(f.setores_inquilinos[0][0])} ${num(f.setores_inquilinos[0][1], 1)}%` : "—")],
-              `Informe trimestral de ${triBR(tri.data)}. Posição no setor: 1º = menor vacância ou inadimplência.`)}
-            ${painelG("fii-abl", "Imóveis prontos para renda e ABL (m²)", "fii_operacional")}
-            ${painelG("fii-vac", "Vacância física e inadimplência (%, trimestral)", "fii_vacancia")}`;
-          grafico(document.getElementById("fii-receita"), { xTempo: true, eixoEsq: "reais", limitesEsq: [0, null], series: [
-            { nome: "Receita de aluguel (contábil)", valores: renda.map((x) => [x.data, x.receita_aluguel]), tipo: "bar", cor: COR.azul },
-            { nome: "Aluguel recebido no caixa", valores: renda.map((x) => [x.data, x.receita_aluguel_caixa]), tipo: "line", cor: COR.ambar }] });
-          grafico(document.getElementById("fii-rsabl"), { xTempo: true, eixoEsq: "inteiro", series: [{ nome: "R$ por m² por ano", valores: rsAbl, tipo: "line", cor: COR.verde }] });
-          grafico(document.getElementById("fii-abl"), { xTempo: true, eixoEsq: "inteiro", eixoDir: "inteiro", limitesEsq: [0, null], series: [
-            { nome: "ABL (m²)", valores: f.trimestral.map((x) => [x.data, x.area]), tipo: "bar", cor: COR.azul },
-            { nome: "Imóveis", valores: f.trimestral.map((x) => [x.data, x.imoveis]), tipo: "line", eixo: "dir", cor: COR.ambar }] });
-          grafico(document.getElementById("fii-vac"), { xTempo: true, eixoEsq: "pctPronto", series: [
-            { nome: "Vacância física", valores: f.trimestral.map((x) => [x.data, x.vacancia_fisica]), tipo: "line", cor: COR.vermelho },
-            { nome: "Inadimplência", valores: f.trimestral.map((x) => [x.data, x.inadimplencia]), tipo: "line", cor: COR.ambar }] });
         } else {
-          const ESPEC = {
-            "Logística": [["Preço implícito por m² × custo de reposição de um galpão", P.m2_implicito != null ? `${milM2(P.m2_implicito)} × <span class="sub">custo a preencher</span>` : aFazer],
-              ["Receita no raio de 30 km de São Paulo", aFazer], ["Receita com contratos atípicos e build to suit", aFazer]],
-            "Shoppings": [["Vendas por m²", aFazer], ["NOI por m²", aFazer], ["Vendas nas mesmas lojas (SSS)", aFazer], ["Custo de ocupação dos lojistas", aFazer]],
-            "Lajes corporativas": [["Vacância financeira", aFazer], ["Preço por m² por região", aFazer], ["Padrão dos prédios (AAA, A, B)", aFazer]],
-            "Renda urbana": [["Prazo dos contratos atípicos", aFazer], ["Crédito dos locatários", aFazer]],
-          }[S.setor];
-          const ord = [...pares].sort((a, b) => (b.pl || 0) - (a.pl || 0));
+          const ocup = gT("ocupacao"), ssr = gT("ssr"), sss = gT("sss"), custo = gT("custo_ocupacao");
           el.innerHTML = `
-            <div class="painel largo" data-info="fii_setor_analise"><h2>Indicadores próprios do setor ${esc(S.setor || "")}</h2>${ESPEC ? `<div class="rolagem">${tabela([["Indicador", true], ["Fundo"]],
-              ESPEC.map(([r, v]) => `<tr><td style="text-align:left;white-space:normal" class="sub">${r}</td><td>${v}</td></tr>`))}</div>
-              <div class="nota">Vêm dos relatórios gerenciais (leitura por IA, a fazer) ou de referências de mercado a definir.</div>`
-              : '<p class="sub">Indicadores próprios deste setor ainda não definidos.</p>'}</div>
-            <div class="painel largo" data-info="fii_preco_implicito"><h2>Fundos do setor ${esc(S.setor || "")} · ${ord.length} fundos</h2><div class="rolagem">${tabela(
-              [["Fundo", true], ["P/VP"], ["DY 12m"], ["Cap rate implícito"], ["Preço por m²"], ["Passivo / ativo"], ["Vacância"], ["Liquidez/dia"]],
-              [...ord.map((x) => `<tr class="clicavel${x.ticker === C.ticker ? " subtotal" : ""}" onclick="location.hash='#/on/fii/${esc(x.ticker)}'"><td style="text-align:left"><b>${esc(x.ticker)}</b>${x.alerta_preco ? " ⚠" : ""}</td>
-                <td>${vezes(x.pvp)}</td><td>${pctPronto(x.dy12, 2)}</td><td>${pctPronto(x.cap_implicito, 2)}</td><td>${milM2(x.m2_implicito)}</td>
-                <td>${pctPronto(x.passivo_ativo, 1)}</td><td>${pctPronto(x.vacancia, 1)}</td><td>${reais(x.liquidez)}</td></tr>`),
-              `<tr class="subtotal"><td style="text-align:left">Mediana</td><td>${vezes(par.mediana_pvp)}</td><td>${pctPronto(par.mediana_dy12, 2)}</td><td>${pctPronto(par.mediana_cap_implicito, 2)}</td>
-                <td>${milM2(par.mediana_m2_implicito)}</td><td>${pctPronto(par.mediana_passivo_ativo, 1)}</td><td>${pctPronto(par.mediana_vacancia, 1)}</td><td></td></tr>`])}</div>
-              <div class="nota">Do maior para o menor patrimônio; clique para abrir o fundo. ⚠ = cap rate ou preço por m² com aviso (fora da mediana).</div></div>`;
+            ${tabelaI("Indicadores operacionais", "fii_indicadores_op", [
+              linha(`Vacância física${vacAviso ? " ⚠" : ""}`, R.vacancia, triS("vacancia_fisica"), par.mediana_vacancia, pct1),
+              ...(ocup.length ? [linha("Taxa de ocupação (gestora)", ultS(ocup), ocup, null, pct1)] : []),
+              linha("Inadimplência", R.inadimplencia, triS("inadimplencia"), par.mediana_inadimplencia, pct1),
+              linha("Receita de aluguel no trimestre", ultS(receitaS), receitaS, null, (v) => (v == null ? "—" : `R$ ${mi(v)} mi`)),
+              linha("Receita anualizada por m²", ultS(rsAbl), rsAbl, null, (v) => (v == null ? "—" : `R$ ${num(v, 0)}`)),
+              linha("Receita com contrato vencendo em 12 meses", R.vencendo_12m, serieT("vencendo_12m"), par.mediana_vencendo_12m, pct1),
+              linha("Prazo médio dos contratos (aproximado)", wault, null, null, (v) => (v == null ? "—" : `${num(v, 1)} anos`)),
+              linha("Imóveis prontos para renda", tri.imoveis, triS("imoveis"), null, (v) => (v == null ? "—" : num(v, 0))),
+              linha("Área (ABL)", tri.area, triS("area"), null, (v) => (v == null ? "—" : `${num(v / 1000, 0)} mil m²`)),
+              ...(ssr.length ? [linha("Aluguel nas mesmas lojas, SSR (gestora)", ultS(ssr), ssr, null, pct1), linha("Vendas nas mesmas lojas, SSS (gestora)", ultS(sss), sss, null, pct1),
+                linha("Custo de ocupação (gestora)", ultS(custo), custo, null, pct1)] : [])],
+              `Informe trimestral à CVM (vacância, inadimplência, receita, área, contratos).${fonteG_} Fórmulas no ⓘ.`)}
+            ${painelG("fii-op-rec", "Receita de aluguel no trimestre (R$) e receita anualizada por m² (R$)", "fii_indicadores_op")}
+            ${ssr.length ? painelG("fii-op-ssr", "Aluguel e vendas nas mesmas lojas (SSR, SSS) × IPCA 12 meses (%)", "fii_indicadores_op") : ""}`;
+          grafico(document.getElementById("fii-op-rec"), { xTempo: true, eixoEsq: "reais", eixoDir: "inteiro", series: [
+            { nome: "Receita de aluguel", valores: receitaS, tipo: "bar", cor: COR.verde },
+            { nome: "Por m² (eixo direito)", valores: rsAbl, tipo: "line", eixo: "dir", cor: COR.ambar }] });
+          if (ssr.length) grafico(document.getElementById("fii-op-ssr"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "pctPronto", series: [
+            { nome: "SSR", valores: ssr, tipo: "line", cor: COR.ambar }, { nome: "SSS", valores: sss, tipo: "line", cor: COR.azul },
+            { nome: "IPCA 12 meses", valores: ipca12.filter(([d]) => d >= ssr[0][0]), tipo: "line", tracejado: true, cor: COR.cinza }] });
         }
       };
-      area().innerHTML = `${seletor("sel-indic", [["financeiros", "Financeiros"], ["operacionais", "Operacionais"], ["setor", "Do setor"]], INDIC_FII)}<div class="grade" id="indic-conteudo"></div>`;
+      if (!["financeiros", "operacionais"].includes(INDIC_FII)) INDIC_FII = "financeiros";
+      area().innerHTML = `${seletor("sel-indic", [["financeiros", "Financeiros"], ["operacionais", "Operacionais"]], INDIC_FII)}<div class="grade" id="indic-conteudo"></div>`;
       aoEscolher("sel-indic", desenhar);
       desenhar(INDIC_FII);
     },
@@ -1706,6 +1632,7 @@ async function paginaFii(id) {
       const ntnbPorMes = Object.fromEntries((REFv.ntnb_longa || []).map(([m, v]) => [m, v]));
       const ntnbHoje = NL ? NL.taxa : null, piHoje = focusHoje ? focusHoje[1] : null;
       const preco = f.preco.valor;
+      const setorNome = S.setor || C.segmento || "setor", nCsv = (v) => (v == null || !isFinite(v) ? "" : String(v).replace(".", ","));
       const ultMesR = meses[meses.length - 1];
       const ultRend = f.rendimentos.length ? f.rendimentos[f.rendimentos.length - 1] : null;
       const media12 = ultMesR ? soma12(ultMesR) / 12 : null;
@@ -1714,7 +1641,7 @@ async function paginaFii(id) {
       const rec4 = renda.slice(-4).filter((x) => x.recorrente != null && cotasEm(x.data));
       const recorrenteMes = rec4.length === 4 ? rec4.reduce((a, x) => a + x.recorrente / cotasEm(x.data) / 3, 0) / 4 : null;
       const cot4 = rec4.map((x) => cotasEm(x.data)), emissao4 = cot4.length === 4 && (Math.max(...cot4) / Math.min(...cot4) - 1) > 0.02;
-      const st = { modo: "real", base: "ultimo", spread: par.mediana_spread != null ? Math.round(par.mediana_spread * 4) / 4 : 2,
+      const st = { modo: "nominal", base: "ultimo", spread: par.mediana_spread != null ? Math.round(par.mediana_spread * 4) / 4 : 2,
         g: { real: 0, nominal: piHoje != null ? Math.round(piHoje * 4) / 4 : 4 } };
       const nominal = (r, pi) => ((1 + r / 100) * (1 + pi / 100) - 1) * 100;
       // taxa livre de risco do modo: real = NTN-B; nominal = NTN-B × (1 + IPCA esperado)
@@ -1734,7 +1661,6 @@ async function paginaFii(id) {
 
       area().innerHTML = `<div class="grade">
         <div class="painel" data-info="fii_valuation"><h2>Modelo de dividendos (Gordon)</h2>
-          ${seletor("val-modo", [["nominal", "Nominal"], ["real", "Real"]], st.modo)}
           ${seletor("val-base", [["ultimo", "Último rendimento × 12"], ["media", "Média de 12 meses × 12"], ["recorrente", "Resultado recorrente × 12"]], st.base)}
           <div style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 8px">
             <label class="sub">Yield acima da NTN-B (p.p.) ${entrada("val-spread", st.spread)}</label>
@@ -1748,30 +1674,28 @@ async function paginaFii(id) {
           <div class="rolagem" id="val-sens"></div>
           <div class="nota">Preço pelo modelo (R$/cota) e diferença para a cotação de ${dataBR(f.preco.data)} (R$ ${num(preco, 2)}). Linhas: yield acima da NTN-B;
             colunas: crescimento do dividendo ao ano. Contorno: premissas escolhidas. "—": retorno exigido menor ou igual ao crescimento (o modelo não vale).</div></div>
+        <div class="painel largo" data-info="fii_resumo_setor"><h2>Posição no setor (${esc(setorNome)}): P/VP × DY 12m</h2><div class="grafico" id="fii-res-disp"></div>
+          <div class="nota">Cada ponto é um fundo de tijolo do mesmo setor de análise; linhas tracejadas = medianas do setor.</div></div>
       </div>`;
 
       const desenharVal = () => {
         const real = st.modo === "real", g = st.g[st.modo];
-        document.getElementById("val-g-rot").textContent = real ? "Crescimento real do dividendo (% ao ano)" : "Crescimento nominal do dividendo (% ao ano)";
+        document.getElementById("val-g-rot").textContent = "Crescimento do dividendo (% ao ano)";
         document.getElementById("val-g").value = g;
         const Dm = mensal(), P = precoModelo(Dm, st.spread, g), b = base(ntnbHoje, piHoje), k = b != null ? b + st.spread : null;
         const impl = spreadImplicito(Dm, preco, g, ntnbHoje, piHoje);
         const repasse = piHoje ? ((1 + g / 100) * (1 + piHoje / 100) - 1) / (piHoje / 100) * 100 : null;  // repasse da inflação equivalente ao crescimento real
         const l = (a, v, c = "") => `<tr><td style="text-align:left;white-space:normal" class="sub">${a}</td><td style="color:var(--texto-forte)">${v}</td><td style="text-align:left;white-space:normal" class="sub">${c}</td></tr>`;
+        const baseTxt = st.base === "ultimo" ? (ultRend ? `último aviso de rendimento, data-com ${dataBR(ultRend[0])}` : "") : st.base === "media" ? "média dos 12 meses de data-com"
+          : `resultado recorrente por cota, média de ${rec4.length ? `${triBR(rec4[0].data)} a ${triBR(rec4[rec4.length - 1].data)}` : "4 trimestres"}${emissao4 ? " · ⚠ houve emissão de cotas no período" : ""}`;
         document.getElementById("val-res").innerHTML = tabela([["", true], [""], ["", true]], [
-          l("Rendimento mensal usado", Dm != null ? `R$ ${num(Dm, 4)}` : "—", st.base === "ultimo" ? (ultRend ? `último aviso, data-com ${dataBR(ultRend[0])}` : "") : st.base === "media" ? "média dos 12 meses de data-com"
-            : `resultado recorrente por cota por mês, média de ${rec4.length ? `${triBR(rec4[0].data)} a ${triBR(rec4[rec4.length - 1].data)}` : "4 trimestres"} (sem venda de imóveis, de títulos e ajustes)${emissao4 ? " · ⚠ houve emissão de cotas no período: cotas novas entram antes da renda dos imóveis comprados e o valor por cota fica menor" : ""}`),
-          l("Dividendo do próximo ano (D1)", Dm != null ? `R$ ${num(Dm * 12 * (1 + g / 100), 2)}` : "—", `× 12 × (1 + ${num(g, 2)}%)${real ? ", em reais de hoje" : ""}`),
-          l("NTN-B mais longa sem cupom (taxa real)", pctPronto(ntnbHoje, 2), ntnbTxt),
-          l("IPCA esperado em 12 meses (Focus)", pctPronto(piHoje, 2), `${focusHoje ? mesBR(`${focusHoje[0]}-01`) : ""}${real ? " · não entra na conta real; só traduz o crescimento em repasse" : ""}`),
-          ...(real ? [] : [l("NTN-B em termos nominais", pctPronto(b, 2), "(1 + taxa real) × (1 + IPCA esperado) − 1")]),
-          l(`Retorno exigido (k${real ? ", real" : ", nominal"})`, pctPronto(k, 2), `NTN-B${real ? "" : " nominal"} + ${pp(st.spread)}`),
-          l(`Crescimento do dividendo (g${real ? ", real" : ", nominal"})`, pctPronto(g, 2),
-            real && repasse != null ? `equivale a repasse de ${num(repasse, 0)}% do IPCA esperado` : !real && piHoje ? `repasse de ${num((g / piHoje) * 100, 0)}% do IPCA esperado` : ""),
-          l("Preço pelo modelo", P != null ? `R$ ${num(P, 2)}` : "—", P != null ? "D1 ÷ (k − g)" : Dm == null || !(Dm > 0) ? "rendimento base zero, negativo ou sem dado: o modelo não se aplica" : "k menor ou igual a g: o modelo não vale"),
-          l("Cotação", preco != null ? `R$ ${num(preco, 2)}` : "—", `B3, ${dataBR(f.preco.data)}`),
-          l("Modelo ÷ cotação − 1", dif(P) != null ? `${num(dif(P), 1)}%` : "—", ""),
-          l("Yield acima da NTN-B implícito na cotação", pp(impl), `com crescimento ${real ? "real" : "nominal"} de ${num(g, 2)}% ao ano`)]);
+          l("Rendimento base × 12", Dm != null ? `R$ ${num(Dm * 12, 2)}` : "—", baseTxt),
+          l("IPCA esperado em 12 meses (Focus)", pctPronto(piHoje, 2), focusHoje ? mesBR(`${focusHoje[0]}-01`) : ""),
+          l("Retorno exigido", pctPronto(k, 2), `NTN-B ${pctPronto(ntnbHoje, 2)} + IPCA esperado = ${pctPronto(b, 2)}, + ${pp(st.spread)} · ${ntnbTxt}`),
+          l("Crescimento do dividendo", pctPronto(g, 2), piHoje ? `repasse de ${num((g / piHoje) * 100, 0)}% do IPCA esperado` : ""),
+          l("<b>Preço pelo modelo</b>", P != null ? `<b>R$ ${num(P, 2)}</b>` : "—", P != null ? `${num(dif(P), 1)}% contra a cotação de R$ ${num(preco, 2)} (${dataBR(f.preco.data)})`
+            : Dm == null || !(Dm > 0) ? "rendimento base zero, negativo ou sem dado: o modelo não se aplica" : "retorno exigido menor ou igual ao crescimento: o modelo não vale"),
+          l("Yield acima da NTN-B implícito na cotação", pp(impl), "o prêmio que faz o modelo dar a cotação")]);
         document.getElementById("val-nota").innerHTML = `Cálculo do site com as premissas escolhidas: preço implícito pelo modelo, não preço-alvo nem recomendação.
           ${real ? "Real: tudo em reais de hoje; crescimento 0% = aluguéis corrigidos integralmente pela inflação, negativo = repasse parcial (vacância, revisionais, reajuste incompleto)."
             : "Nominal: NTN-B corrigida pelo IPCA esperado de 12 meses (Focus), suposto para sempre; o yield acima da NTN-B entra somado ao nominal, sem correção pela inflação."}
@@ -1804,8 +1728,8 @@ async function paginaFii(id) {
         grafico(document.getElementById("val-hist"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "pctPronto", series: [
           { nome: "Yield acima da NTN-B implícito", valores: serie, tipo: "line", cor: COR.ambar },
           { nome: "Escolhido", valores: serie.map(([d]) => [d, st.spread]), tipo: "line", tracejado: true, cor: COR.cinza }] });
+        desenharSetor();
       };
-      aoEscolher("val-modo", (k) => { st.modo = k; desenharVal(); });
       aoEscolher("val-base", (k) => { st.base = k; desenharVal(); });
       ["val-spread", "val-g"].forEach((id) => document.getElementById(id).addEventListener("change", (ev) => {
         const v = Number(String(ev.target.value).replace(",", "."));
@@ -1813,246 +1737,393 @@ async function paginaFii(id) {
         if (id === "val-spread") st.spread = v; else st.g[st.modo] = v;
         desenharVal();
       }));
+      // posição no setor
+      const pares = ((geral && geral.fundos) || []).filter((x) => x.setor === S.setor && x.pvp != null && x.dy12 != null && x.pvp < 2 && x.dy12 < 25);
+      const desenharSetor = () => { const gD = echarts.init(document.getElementById("fii-res-disp")); graficos.push(gD);
+      document.getElementById("fii-res-disp").csv = () => ["Fundo;Nome;P/VP;DY 12m (%)",
+        ...pares.map((x) => [x.ticker, `"${String(x.nome || "").replace(/"/g, "'")}"`, nCsv(x.pvp), nCsv(x.dy12)].join(";"))].join("\r\n");
+      const ponto = (x) => ({ value: [x.pvp, x.dy12, x.ticker, x.nome], label: { show: x.ticker === C.ticker, formatter: x.ticker, position: "right", color: COR.texto, fontSize: 11 } });
+      gD.setOption({ backgroundColor: "transparent", textStyle: { fontFamily: "JetBrains Mono" }, grid: { left: 56, right: 24, top: 34, bottom: 46 },
+        tooltip: { backgroundColor: "#151c25", borderColor: COR.borda, textStyle: { color: COR.texto, fontSize: 12 },
+          formatter: (p) => `<b>${esc(p.value[2])}</b> · ${esc(p.value[3] || "")}<br>P/VP ${num(p.value[0], 2)}x · DY 12m ${num(p.value[1], 2)}%` },
+        xAxis: { type: "value", name: "P/VP", nameLocation: "middle", nameGap: 28, scale: true, nameTextStyle: { color: COR.cinza },
+          axisLabel: { color: COR.cinza, formatter: (v) => `${num(v, 1)}x` }, splitLine: { lineStyle: { color: COR.grade } } },
+        yAxis: { type: "value", name: "DY 12m (%)", scale: true, nameTextStyle: { color: COR.cinza }, axisLabel: { color: COR.cinza, formatter: (v) => `${num(v, 0)}%` },
+          splitLine: { lineStyle: { color: COR.grade } } },
+        series: [{ type: "scatter", name: "Fundos do setor", data: pares.filter((x) => x.ticker !== C.ticker).map(ponto), symbolSize: 7, itemStyle: { color: COR.cinza, opacity: 0.7 },
+          markLine: { silent: true, symbol: "none", lineStyle: { type: "dashed", color: COR.cinza }, label: { color: COR.cinza, fontSize: 10, position: "insideEndTop" },
+            data: [...(par.mediana_pvp != null ? [{ xAxis: par.mediana_pvp, label: { formatter: `mediana ${num(par.mediana_pvp, 2)}x` } }] : []),
+              ...(par.mediana_dy12 != null ? [{ yAxis: par.mediana_dy12, label: { formatter: `mediana ${num(par.mediana_dy12, 2)}%` } }] : [])] } },
+        { type: "scatter", name: C.ticker, data: pares.filter((x) => x.ticker === C.ticker).map(ponto), symbolSize: 12, itemStyle: { color: COR.ambar } }] }); };
       desenharVal();
     },
-    carteira: () => {
+    carteira: async () => {
+      // Carteira em duas partes: visão geral (no tempo e hoje) e ativos (uma linha por imóvel; clique abre o histórico do ativo)
+      const GC = f.gestora ? await dados(`dados/fiis/gestora/${id}.json`).catch(() => null) : null;
       const CT = f.carteira || { outros_imoveis: [], terrenos: [], movimentos: [], laudos_sem_par: [] };
-      const aFazer = (txt) => `<p class="sub">A preencher: ${txt}</p>`;
       const imv = f.imoveis;
       const capImv = (i) => (i.laudo && i.receita != null && P.receita_anual ? ((i.receita / 100) * P.receita_anual / i.laudo) * 100 : null);
       const local = (i) => [i.cidade, i.uf].filter(Boolean).join(" · ") || '<span class="sub">não identificado</span>';
-      const setoresTxt = (i) => (i.setores || []).map(([s, v]) => `${esc(s)} ${num(v, 0)}%`).join(", ") || '<span class="sub">—</span>';
-      const setores = [...f.setores_inquilinos.slice(0, 15), ...(f.setores_inquilinos.length > 15 ? [["Outros", f.setores_inquilinos.slice(15).reduce((s, [, v]) => s + v, 0)]] : [])];
       const porUf = {}; imv.forEach((i) => (porUf[i.uf || "Não identificado"] = (porUf[i.uf || "Não identificado"] || 0) + (i.receita || 0)));
       const ufs = Object.entries(porUf).sort((a, b) => b[1] - a[1]);
       const MEIO = { "até 3 meses": 1.5, "acima de 36 meses": 36 };
       const meio = (k) => MEIO[k] ?? (() => { const m = k.match(/(\d+) a (\d+)/); return m ? (Number(m[1]) + Number(m[2])) / 2 : null; })();
-      const vv = K.vencimentos.filter(([k, v]) => v && meio(k) != null), sv = vv.reduce((s, [, v]) => s + v, 0);
-      const wault = sv ? vv.reduce((s, [k, v]) => s + v * meio(k), 0) / sv / 12 : null;
-      const somaF = (l) => K.vencimentos.filter(([k]) => l.includes(k)).reduce((s, [, v]) => s + (v || 0), 0);
+      const vv = K.vencimentos.filter(([k, v]) => v && meio(k) != null), sv = vv.reduce((s_, [, v]) => s_ + v, 0);
+      const wault = sv ? vv.reduce((s_, [k, v]) => s_ + v * meio(k), 0) / sv / 12 : null;
+      const somaF = (l) => K.vencimentos.filter(([k]) => l.includes(k)).reduce((s_, [, v]) => s_ + (v || 0), 0);
       const v12 = K.vencimentos.length ? somaF(["até 3 meses", "3 a 6 meses", "6 a 9 meses", "9 a 12 meses"]) : null;
-      const v24 = v12 != null ? v12 + somaF(["12 a 15 meses", "15 a 18 meses", "18 a 21 meses", "21 a 24 meses"]) : null;
-      let bloco = "imoveis";
-      const desenhar = (k) => {
-        limparGraficos(); bloco = k;
-        const el = document.getElementById("cart-conteudo");
-        if (k === "imoveis") {
-          const comLaudo = imv.filter((i) => i.laudo).length;
-          el.innerHTML = `
-            <div class="painel largo" data-info="fii_carteira"><h2>Imóveis prontos para renda · ${triBR(f.imoveis_data)} · ${imv.length} imóveis</h2><div class="rolagem">${tabela(
-              [["Imóvel", true], ["Local", true], ["Área (m²)"], ["Vacância"], ["Inadimpl."], ["% da receita"], [`Laudo ${CT.laudo_ano || ""} (R$ mi)`], ["Laudo por m²"], ["Valorização no ano"], ["Cap rate do laudo"], ["Setores dos locatários", true]],
-              imv.map((i) => `<tr><td style="text-align:left;white-space:normal"><b>${esc(i.nome || "—")}</b><div class="sub">${esc(i.endereco || "")}</div></td>
-                <td style="text-align:left;white-space:normal">${local(i)}</td><td>${num(i.area, 0)}</td>
-                <td class="${i.vacancia > 0 ? "neg" : ""}">${pctPronto(i.vacancia, 1)}</td><td class="${i.inadimplencia > 0 ? "neg" : ""}">${pctPronto(i.inadimplencia, 1)}</td>
-                <td>${pctPronto(i.receita, 2)}</td><td>${i.laudo ? mi(i.laudo) : "—"}</td><td>${i.laudo && i.area ? `R$ ${num(i.laudo / i.area, 0)}` : "—"}</td>
-                <td class="${i.valorizacao < 0 ? "neg" : ""}">${pctPronto(i.valorizacao, 1)}</td><td>${pctPronto(capImv(i), 1)}</td>
-                <td style="text-align:left;white-space:normal" class="sub">${setoresTxt(i)}</td></tr>`))}</div>
-              <div class="nota">Área, vacância, inadimplência, receita e setores: informe trimestral de ${triBR(f.imoveis_data)}. Laudo e valorização: informe anual de ${CT.laudo_ano || "—"},
-                ligados pelo nome do imóvel (${comLaudo} de ${imv.length} ligados${CT.laudos_sem_par.length ? `; sem par no trimestral: ${CT.laudos_sem_par.map(esc).join(", ")}` : ""}).
-                Cap rate do laudo (aproximado) = % da receita × receita de aluguel anualizada do fundo ÷ valor do laudo. Local: pelo endereço informado.</div></div>
-            <div class="painel largo" data-info="fii_carteira"><h2>Imóveis em construção, para venda e terrenos</h2>${CT.outros_imoveis.length || CT.terrenos.length ? `<div class="rolagem">${tabela(
-              [["Classe", true], ["Imóvel", true], ["Área (m²)"], ["Obra realizada"], ["Obra prevista"], ["Custo realizado"], ["Custo previsto"], ["Locado"], ["Vendido"]],
-              [...CT.outros_imoveis.map((o) => `<tr><td style="text-align:left" class="sub">${esc(o.classe || "")}</td><td style="text-align:left;white-space:normal">${esc(o.nome || o.endereco || "—")}</td>
-                <td>${num(o.area, 0)}</td><td>${pctPronto(o.obra_realizada, 0)}</td><td>${pctPronto(o.obra_prevista, 0)}</td><td>${o.custo_realizado ? reais(o.custo_realizado) : "—"}</td>
-                <td>${o.custo_previsto ? reais(o.custo_previsto) : "—"}</td><td>${pctPronto(o.locado, 0)}</td><td>${pctPronto(o.vendido, 0)}</td></tr>`),
-              ...CT.terrenos.map((t) => `<tr><td style="text-align:left" class="sub">Terreno</td><td style="text-align:left;white-space:normal">${esc(t.endereco || "—")}</td><td>${num(t.area, 0)}</td>
-                <td colspan="6" class="sub">${t.pct_pl != null ? `${num(t.pct_pl, 2)}% do patrimônio` : ""}</td></tr>`)])}</div>`
-              : '<p class="sub">Nenhum no último informe trimestral.</p>'}</div>`;
-        } else if (k === "vacancia") {
-          const destaque = imv.filter((i) => i.vacancia > 0 || i.inadimplencia > 0).sort((a, b) => (b.receita || 0) - (a.receita || 0));
-          const comHist = imv.filter((i) => (i.vac_hist || []).some(([, v]) => v > 0)).sort((a, b) => Math.max(...b.vac_hist.map(([, v]) => v || 0)) * (b.area || 0) - Math.max(...a.vac_hist.map(([, v]) => v || 0)) * (a.area || 0)).slice(0, 8);
-          el.innerHTML = `
-            ${painelG("fii-vac", "Vacância física e inadimplência do fundo (%, trimestral)", "fii_vacancia")}
-            <div class="painel" data-info="fii_vacancia"><h2>Imóveis com vacância ou inadimplência · ${triBR(f.imoveis_data)}</h2><div class="rolagem">${destaque.length ? tabela(
-              [["Imóvel", true], ["Vacância"], ["Inadimpl."], ["% da receita"], ["Área vaga (m²)"]],
-              destaque.map((i) => `<tr><td style="text-align:left;white-space:normal">${esc(i.nome)}</td><td class="${i.vacancia > 0 ? "neg" : ""}">${pctPronto(i.vacancia, 1)}</td>
-                <td class="${i.inadimplencia > 0 ? "neg" : ""}">${pctPronto(i.inadimplencia, 1)}</td><td>${pctPronto(i.receita, 2)}</td><td>${num(((i.vacancia || 0) / 100) * (i.area || 0), 0)}</td></tr>`))
-              : '<p class="sub">Nenhum imóvel com vacância ou inadimplência no último informe.</p>'}</div></div>
-            ${comHist.length ? painelG("fii-vac-imv", "Vacância física por imóvel (%, trimestral) · imóveis que tiveram vacância", "fii_vacancia", "", "largo") : ""}
-            <div class="painel" data-info="fii_vacancia"><h2>Vacância financeira</h2>${aFazer("vem dos relatórios gerenciais (leitura por IA).")}</div>`;
-          grafico(document.getElementById("fii-vac"), { xTempo: true, eixoEsq: "pctPronto", series: [
-            { nome: "Vacância física", valores: f.trimestral.map((x) => [x.data, x.vacancia_fisica]), tipo: "line", cor: COR.vermelho },
-            { nome: "Inadimplência", valores: f.trimestral.map((x) => [x.data, x.inadimplencia]), tipo: "line", cor: COR.ambar }] });
-          if (comHist.length) grafico(document.getElementById("fii-vac-imv"), { xTempo: true, eixoEsq: "pctPronto", series:
-            comHist.map((i, j) => ({ nome: i.nome, valores: i.vac_hist, tipo: "line", cor: PALETA_DATAS[j % PALETA_DATAS.length] })) });
-        } else if (k === "concentracao") {
-          const ord = [...imv].sort((a, b) => (b.receita || 0) - (a.receita || 0));
-          let ac = 0; const acum = ord.map((i) => (ac += i.receita || 0));
-          const top1 = ord[0], top5 = acum[Math.min(4, acum.length - 1)];
-          el.innerHTML = `
-            <div class="painel largo" data-info="fii_carteira"><h2>Concentração por imóvel · maior ${top1 ? `${num(top1.receita, 1)}% (${esc(top1.nome)})` : "—"} · 5 maiores ${num(top5, 1)}% · 10 maiores ${num(acum[Math.min(9, acum.length - 1)], 1)}%</h2>
-              <div class="grafico alto" id="fii-pareto"></div><div class="nota">Barras: % da receita de cada imóvel; linha: % acumulado, do maior para o menor.</div></div>
-            <div class="painel" data-info="fii_carteira"><h2>Por setor dos locatários · ${triBR(f.setores_data)}</h2><div class="rolagem">${setores.length ? tabela([["Setor", true], ["% da receita"]],
-              setores.map(([s, v]) => `<tr><td style="text-align:left;white-space:normal">${esc(s)}</td><td>${num(v, 1)}%</td></tr>`)) : '<p class="sub">O fundo não informou os locatários por setor.</p>'}</div></div>
-            ${painelG("fii-setores", "Receita por setor dos locatários (%)", "fii_carteira")}
-            <div class="painel" data-info="fii_carteira"><h2>Por estado</h2><div class="rolagem">${tabela([["Estado", true], ["% da receita"], ["Imóveis"]],
-              ufs.map(([u, v]) => `<tr><td style="text-align:left">${esc(u)}</td><td>${num(v, 1)}%</td><td>${imv.filter((i) => (i.uf || "Não identificado") === u).length}</td></tr>`))}</div>
-              <div class="nota">Estado lido no endereço informado à CVM; "não identificado" quando o endereço não traz o estado.</div></div>
-            <div class="painel" data-info="fii_carteira"><h2>Por locatário</h2>${aFazer("o nome dos locatários vem dos relatórios gerenciais (leitura por IA).")}</div>`;
-          grafico(document.getElementById("fii-pareto"), { rotulos: ord.map((i) => i.nome), eixoEsq: "pctPronto", eixoDir: "pctPronto", series: [
-            { nome: "% da receita", valores: ord.map((i) => i.receita), tipo: "bar", cor: COR.azul },
-            { nome: "% acumulado", valores: acum, tipo: "line", eixo: "dir", cor: COR.ambar }] });
-          if (setores.length) grafico(document.getElementById("fii-setores"), { rotulos: setores.map(([s]) => s), eixoEsq: "pctPronto", series: [
-            { nome: "% da receita", valores: setores.map(([, v]) => v), tipo: "bar", cor: COR.azul }] });
-        } else if (k === "contratos") {
-          el.innerHTML = `
-            ${K.vencimentos.length ? painelG("fii-venc", `Cronograma de vencimentos: % da receita por prazo até o vencimento · ${triBR(K.data)}`, "fii_contratos")
-              : `<div class="painel" data-info="fii_contratos"><h2>Cronograma de vencimentos</h2><p class="sub">O fundo não informou o prazo dos contratos à CVM.</p></div>`}
-            <div class="painel" data-info="fii_contratos"><h2>Prazo e indexador</h2><div class="rolagem">${tabela([["", true], ["Fundo"]], [
-              `<tr><td style="text-align:left" class="sub">Prazo médio dos contratos (WAULT aproximado, piso)</td><td>${wault != null ? `${num(wault, 1)} anos` : "—"}</td></tr>`,
-              `<tr><td style="text-align:left" class="sub">Receita que vence em 12 meses</td><td>${pctPronto(v12, 1)}</td></tr>`,
-              `<tr><td style="text-align:left" class="sub">Receita que vence em 24 meses</td><td>${pctPronto(v24, 1)}</td></tr>`,
-              ...K.indexadores.map(([i, v]) => `<tr><td style="text-align:left" class="sub">Receita corrigida por ${esc(i)}</td><td>${num(v, 1)}%</td></tr>`)])}</div>
-              ${K.descricao ? `<p class="sub" style="margin-top:8px"><b>Como a administradora descreve os contratos:</b> ${esc(K.descricao)}</p>` : ""}</div>
-            <div class="painel" data-info="fii_contratos"><h2>Contratos típicos × atípicos</h2>${aFazer("vem dos relatórios gerenciais e fatos relevantes (leitura por IA).")}</div>
-            <div class="painel" data-info="fii_contratos"><h2>Cronograma de reajustes e revisionais</h2>${aFazer("mês de reajuste de cada contrato e revisões, dos relatórios gerenciais (leitura por IA). A CVM traz só o indexador.")}</div>`;
-          if (K.vencimentos.length) grafico(document.getElementById("fii-venc"), { rotulos: K.vencimentos.map(([k]) => k), eixoEsq: "pctPronto", series: [
-            { nome: "% da receita", valores: K.vencimentos.map(([, v]) => v), tipo: "bar", cor: COR.azul }] });
-        } else {
-          el.innerHTML = `<div class="painel largo" data-info="fii_carteira"><h2>Entradas e saídas de imóveis por trimestre</h2><div class="rolagem">${CT.movimentos.length ? tabela(
-            [["Trimestre"], ["Imóveis"], ["Entraram", true], ["Saíram", true], ["Renomeados", true]],
-            CT.movimentos.map((m) => `<tr><td>${triBR(m.data)}</td><td>${m.imoveis}</td><td style="text-align:left;white-space:normal">${m.entradas.map(esc).join(", ") || "—"}</td>
-              <td style="text-align:left;white-space:normal">${m.saidas.map(esc).join(", ") || "—"}</td>
-              <td style="text-align:left;white-space:normal" class="sub">${(m.renomeados || []).map(esc).join("; ") || "—"}</td></tr>`)) : '<p class="sub">Sem mudanças na lista de imóveis entre os informes trimestrais.</p>'}</div>
-            <div class="nota">Comparação da lista de imóveis prontos para renda entre informes trimestrais seguidos, pelo nome informado; quando um nome novo corresponde a um que saiu
-              (mesmos nomes de lugar), conta como o mesmo imóvel renomeado. Compras e vendas com data e valor estão no Histórico.</div></div>`;
+      const ordenados = [...imv].sort((a, b) => (b.receita || 0) - (a.receita || 0));
+      const top5 = ordenados.slice(0, 5).reduce((s_, i) => s_ + (i.receita || 0), 0);
+      const laudoTotal = imv.reduce((s_, i) => s_ + (i.laudo || 0), 0);
+      const kv = (rot, val, nota = "") => `<tr><td style="text-align:left" class="sub">${rot}</td><td style="color:var(--texto-forte)">${val}</td><td style="text-align:left" class="sub">${nota}</td></tr>`;
+      let bloco = ["visao", "ativos"].includes(CART_FII) ? CART_FII : "visao";
+
+      const visao = (el) => {
+        const gOcup = GC && GC.ativos.ocupacao && GC.ativos.ocupacao.total ? ultG(GC.ativos.ocupacao.total)[1] : null;
+        // carteira total pela planilha da gestora: linha "Total" de cada bloco (valores em R$ já na participação do fundo; razões ponderadas)
+        const tG = (k) => (GC && GC.ativos[k] && GC.ativos[k].total) || [];
+        const mi_ = (v) => (v == null ? "—" : num(v / 1e6, 1));
+        const laudoPart = linhasG.reduce((t, x) => t + (x.capOk && x.laudo && x.participacao != null ? x.laudo * x.participacao : 0), 0);
+        const noiPartOk = linhasG.reduce((t, x) => t + (x.capOk && x.noi != null && x.participacao != null ? x.noi * x.participacao : 0), 0);
+        const totHtml = GC ? `
+          <div class="painel largo" data-info="fii_gestora"><h2>Carteira total · planilha da gestora · data-base ${mesG(GC.data_base)}</h2>
+            <div class="rolagem">${tabAtivo(["Receita e NOI (R$ mi, na participação do fundo)", "12 meses", "12 meses anteriores", "Variação"],
+              [["Receita total", "receita_total"], ["Receita de locação", "receita_locacao"], ["Aluguel mínimo", "aluguel_minimo"], ["Aluguel variável", "aluguel_variavel"],
+               ["Resultado do estacionamento", "estacionamento"], ["Custo total", "custo_total"], ["NOI caixa", "noi_caixa"], ["NOI competência", "noi_competencia"], ["Vendas dos lojistas", "vendas"]]
+              .map(([r_, k]) => { const a_ = somaJan(tG(k), L_), b_ = somaJan(tG(k), L_ - 12);
+                return `<tr${/^NOI/.test(r_) ? ' class="subtotal"' : ""}><td style="text-align:left">${r_}</td><td>${mi_(a_)}</td><td class="sub">${mi_(b_)}</td><td class="sub">${varPct(a_, b_)}</td></tr>`; }))}</div>
+            <div class="rolagem">${tabAtivo(["Indicadores da carteira", `${mesG(GC.meses[L_])}`, "12 meses antes", "Média de 12 meses"],
+              [["Receita de locação por m²", "receita_locacao_m2", "m2"], ["NOI caixa por m²", "noi_m2_caixa", "m2"], ["Vendas por m²", "vendas_m2", "m2"], ["Taxa de ocupação", "ocupacao"],
+               ["Aluguel nas mesmas lojas (SSR, ano contra ano)", "ssr"], ["Vendas nas mesmas lojas (SSS, ano contra ano)", "sss"], ["Inadimplência líquida", "inadimplencia"],
+               ["Custo de ocupação", "custo_ocupacao"], ["Desconto concedido", "desconto"]]
+              .map(([r_, k, u]) => { const s_ = tG(k), fm = u ? (v) => (v == null ? "—" : `R$ ${num(v, 2)}`) : (v) => pctG(v, 1);
+                return `<tr><td style="text-align:left">${r_}</td><td>${fm(s_[L_])}</td><td class="sub">${fm(L_ >= 12 ? s_[L_ - 12] : null)}</td><td class="sub">${fm(media12G(s_))}</td></tr>`; }))}</div>
+            <div class="nota">${fonteG(GC)} Linha "Total" da planilha: valores em R$ na participação do fundo; por m², ocupação, SSR e SSS ponderados como a gestora calcula. 12 meses = soma dos
+              12 últimos meses (cálculo do site). Cap rate do laudo da carteira: ${laudoPart ? pctG(noiPartOk / laudoPart, 1) : "—"} (NOI caixa 12m ÷ laudo, ambos na participação, sem os ativos com ⚠; cálculo do site).</div></div>
+          ${painelG("tot-noi", "NOI caixa da carteira: soma de 12 meses (R$, na participação do fundo) e NOI por m² (R$)", "fii_gestora")}
+          ${painelG("tot-m2", "Receita de locação por m² (R$) e SSR × IPCA 12 meses (%)", "fii_gestora")}
+          ${painelG("tot-ocup", "Taxa de ocupação e inadimplência líquida da carteira (%)", "fii_gestora")}
+          <div class="painel largo"><h2 style="margin:0">Pelos informes à CVM</h2></div>` : "";
+        const desenharTot = () => {
+          if (!GC) return;
+          const serT = (k, mult = 1) => GC.meses.map((m, i) => [`${m}-01`, tG(k)[i] != null ? tG(k)[i] * mult : null]).filter(([, v]) => v != null);
+          const noi12 = GC.meses.map((m, i) => [`${m}-01`, somaJan(tG("noi_caixa"), i)]).filter(([, v]) => v != null);
+          grafico(document.getElementById("tot-noi"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "reais", eixoDir: "preco", series: [
+            { nome: "NOI caixa, soma de 12 meses", valores: noi12, tipo: "line", cor: COR.verde },
+            { nome: "NOI caixa por m² no mês (eixo direito)", valores: serT("noi_m2_caixa"), tipo: "bar", eixo: "dir", cor: COR.azul }] });
+          const ssr = serT("ssr", 100);
+          grafico(document.getElementById("tot-m2"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "preco", eixoDir: "pctPronto", series: [
+            { nome: "Receita de locação por m²", valores: serT("receita_locacao_m2"), tipo: "bar", cor: COR.azul },
+            { nome: "SSR (eixo direito)", valores: ssr, tipo: "line", eixo: "dir", cor: COR.ambar },
+            { nome: "IPCA 12 meses (eixo direito)", valores: ipca12c.filter(([d]) => !ssr.length || d >= ssr[0][0]), tipo: "line", eixo: "dir", tracejado: true, cor: COR.cinza }] });
+          grafico(document.getElementById("tot-ocup"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "pctPronto", eixoDir: "pctPronto", series: [
+            { nome: "Ocupação", valores: serT("ocupacao", 100), tipo: "line", cor: COR.verde },
+            { nome: "Inadimplência líquida (eixo direito)", valores: serT("inadimplencia", 100), tipo: "line", eixo: "dir", cor: COR.vermelho }] });
+        };
+        el.innerHTML = `${totHtml}
+          <div class="painel largo" data-info="fii_carteira"><h2>Carteira hoje · ${triBR(f.imoveis_data)}</h2><div class="rolagem">${tabela([["", true], [""], ["", true]], [
+            kv("Imóveis prontos para renda", num(imv.length, 0), CT.terrenos.length || CT.outros_imoveis.length ? `+ ${CT.terrenos.length} terreno(s) e ${CT.outros_imoveis.length} em obra ou à venda` : ""),
+            kv("Área (ABL)", tri.area != null ? `${num(tri.area / 1000, 0)} mil m²` : "—"),
+            kv(`Vacância física${vacAviso ? " ⚠" : ""}`, pctPronto(R.vacancia, 1), gOcup != null ? `ocupação informada pela gestora: ${pctG(gOcup, 1)}` : ""),
+            kv("Inadimplência", pctPronto(R.inadimplencia, 1)),
+            kv("Maior imóvel · 5 maiores", `${pctPronto(ordenados[0] && ordenados[0].receita, 1)} · ${pctPronto(top5, 1)}`, ordenados[0] ? `da receita (${esc(ordenados[0].nome)})` : ""),
+            kv("Estados", `${ufs.filter(([u]) => u !== "Não identificado").length}`, ufs.slice(0, 3).map(([u, v]) => `${esc(u)} ${num(v, 0)}%`).join(" · ")),
+            kv("Receita com contrato vencendo em 12 meses", pctPronto(v12, 1), K.data ? `informe de ${triBR(K.data)}` : ""),
+            kv("Prazo médio dos contratos (aproximado)", wault != null ? `${num(wault, 1)} anos` : "—", "pelas faixas de vencimento; acima de 36 meses conta como 36"),
+            kv("Indexadores", K.indexadores.map(([k, v]) => `${esc(k)} ${num(v, 0)}%`).join(" · ") || "—"),
+            kv("Laudo dos imóveis", laudoTotal ? reais(laudoTotal) : "—", CT.laudo_ano ? `informe anual de ${CT.laudo_ano}` : "")])}</div>
+            <div class="nota">Informes trimestral, mensal e anual à CVM. Receita = participação de cada imóvel na receita informada no trimestral.</div></div>
+          ${painelG("cart-qtd", "Imóveis e área no tempo", "fii_carteira")}
+          ${painelG("cart-vac", "Vacância física e inadimplência (%)", "fii_carteira")}
+          ${painelG("cart-conc", "Concentração da receita: 10 maiores imóveis (%)", "fii_carteira")}
+          ${K.vencimentos.length ? painelG("cart-venc", `Vencimento dos contratos por ano (% da receita, informe de ${triBR(K.data)})`, "fii_carteira", `<div class="nota">Faixas de 3 meses do informe trimestral somadas por ano de vencimento, contadas a partir da data do informe (cálculo do site). ${esc(K.descricao || "")}</div>`) : ""}`;
+        desenharTot();
+        grafico(document.getElementById("cart-qtd"), { xTempo: true, eixoEsq: "inteiro", eixoDir: "inteiro", series: [
+          { nome: "Imóveis", valores: f.trimestral.map((x) => [x.data, x.imoveis]), tipo: "bar", cor: COR.azul },
+          { nome: "Área (mil m², eixo direito)", valores: f.trimestral.map((x) => [x.data, x.area != null ? x.area / 1000 : null]), tipo: "line", eixo: "dir", cor: COR.ambar }] });
+        grafico(document.getElementById("cart-vac"), { xTempo: true, eixoEsq: "pctPronto", series: [
+          { nome: "Vacância física", valores: f.trimestral.map((x) => [x.data, x.vacancia_fisica]), tipo: "line", cor: COR.vermelho },
+          { nome: "Inadimplência", valores: f.trimestral.map((x) => [x.data, x.inadimplencia]), tipo: "line", cor: COR.ambar }] });
+        const t10 = ordenados.slice(0, 10);
+        grafico(document.getElementById("cart-conc"), { eixoEsq: "pctPronto", rotulos: t10.map((i) => i.nome), series: [
+          { nome: "% da receita", valores: t10.map((i) => i.receita), tipo: "bar", cor: COR.verde }] });
+        if (K.vencimentos.length) {
+          // faixas de 3 meses do informe trimestral somadas por ano de vencimento, contadas da data do informe (cálculo do site)
+          const base = new Date(`${K.data}T12:00:00`), porAno = {}, ordem = [], fimAno = {};
+          let ultimoAno = null;
+          K.vencimentos.forEach(([k_, v]) => {
+            let rot;
+            const m = k_.match(/(\d+) a (\d+)/);
+            const fim = k_ === "até 3 meses" ? 3 : m ? Number(m[2]) : null;
+            if (fim != null) { const d = new Date(base); d.setMonth(d.getMonth() + fim); rot = String(d.getFullYear()); ultimoAno = d; fimAno[rot] = d.getMonth(); }
+            else if (/acima/.test(k_)) { const d = new Date(ultimoAno || base); d.setMonth(d.getMonth() + 1); rot = `${MESES[d.getMonth()]}/${String(d.getFullYear()).slice(2)} em diante`; }
+            else rot = "Prazo indeterminado";
+            if (!(rot in porAno)) { porAno[rot] = 0; ordem.push(rot); }
+            porAno[rot] += v || 0;
+          });
+          const rotulo = (r_) => (r_ in fimAno && fimAno[r_] !== 11 ? `${r_} (até ${MESES[fimAno[r_]]})` : r_);  // ano que não fecha em dezembro
+          grafico(document.getElementById("cart-venc"), { eixoEsq: "pctPronto", rotulos: ordem.map(rotulo), series: [
+            { nome: "% da receita", valores: ordem.map((r_) => porAno[r_]), tipo: "bar", cor: COR.azul }] });
         }
       };
-      area().innerHTML = `${seletor("sel-cart", [["imoveis", "Imóveis"], ["vacancia", "Vacância e inadimplência"], ["concentracao", "Concentração"], ["contratos", "Contratos"], ["evolucao", "Evolução"]], bloco)}
-        <div class="grade" id="cart-conteudo"></div>`;
+
+      const REFc = (geral && geral.referencias) || { ipca_mes: [] };
+      const ipC = REFc.ipca_mes || [];
+      const ipca12c = ipC.map(([m], i) => (i >= 11 ? [`${m}-01`, (ipC.slice(i - 11, i + 1).reduce((p_, [, x]) => p_ * (1 + x / 100), 1) - 1) * 100] : null)).filter(Boolean);
+      const L_ = GC ? GC.meses.length - 1 : 0;
+      const sG = (k, n_) => (GC && GC.ativos[k] && GC.ativos[k].ativos[n_]) || [];
+      const somaJan = (v, fim) => { if (fim < 11) return null; const x = v.slice(fim - 11, fim + 1); return x.every((y) => y != null) ? x.reduce((a, b) => a + b, 0) : null; };
+      const media12G = (v, fim = L_) => { const x = v.slice(Math.max(0, fim - 11), fim + 1).filter((y) => y != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
+      const laudoG = (n_) => { const v = ((GC && GC.laudos.laudo) || {})[n_] || []; for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) return [GC.laudos.anos[i], v[i]]; return [null, null]; };
+      const linhasG = GC ? GC.portfolio.map((p_) => { const noi = somaJan(sG("noi_caixa", p_.nome), L_), [ano, laudo] = laudoG(p_.nome), cap = noi != null && laudo ? noi / laudo : null;
+        return { ...p_, noi, ano, laudo, cap, capOk: cap != null && cap >= 0.03 && cap <= 0.25, ocup: ultG(sG("ocupacao", p_.nome))[1], ssr: ultG(sG("ssr", p_.nome))[1] }; })
+        .sort((a, b) => (b.pct_noi || 0) - (a.pct_noi || 0)) : [];
+      const receitaTri = Object.fromEntries(renda.map((x) => [x.data, x.receita_aluguel]));
+      const varPct = (a, b) => (a != null && b ? `${num((a / b - 1) * 100, 1)}%` : "—");
+      const tabAtivo = (cab, linhas) => tabela(cab.map((c, i) => [c, i === 0]), linhas);
+
+      // página do ativo da planilha da gestora (shopping, por exemplo)
+      const paginaAtivoG = (el, x) => {
+        const n_ = x.nome, mi_ = (v) => (v == null ? "—" : num(v / 1e6, 1));
+        const fin = [["Receita total", "receita_total"], ["Receita de locação", "receita_locacao"], ["Aluguel mínimo", "aluguel_minimo"], ["Aluguel variável", "aluguel_variavel"],
+          ["Resultado do estacionamento", "estacionamento"], ["Custo total", "custo_total"], ["NOI caixa", "noi_caixa"], ["NOI competência", "noi_competencia"], ["Vendas dos lojistas", "vendas"]];
+        const m2 = [["NOI caixa por m²", "noi_m2_caixa"], ["Receita de locação por m²", "receita_locacao_m2"], ["Vendas por m²", "vendas_m2"]];
+        const op = [["Taxa de ocupação", "ocupacao"], ["Vendas nas mesmas lojas (SSS)", "sss"], ["Aluguel nas mesmas lojas (SSR)", "ssr"], ["Inadimplência líquida", "inadimplencia"],
+          ["Desconto concedido", "desconto"], ["Custo de ocupação", "custo_ocupacao"], ["Fluxo de veículos (variação)", "fluxo_veiculos"]];
+        const part = x.participacao;
+        const anosL = GC.laudos.anos, laudoS = (GC.laudos.laudo || {})[n_] || [], partS = (GC.laudos.participacao || {})[n_] || [];
+        const noiAno = (a) => { const ix = GC.meses.map((m, i) => (m.startsWith(String(a)) ? i : -1)).filter((i) => i >= 0); const v = ix.map((i) => sG("noi_caixa", n_)[i]);
+          return ix.length === 12 && v.every((y) => y != null) ? v.reduce((s_, y) => s_ + y, 0) : null; };
+        el.innerHTML = `
+          <div class="painel largo"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <h2 style="margin:0">${esc(n_)} · ${esc(x.local || "")}</h2><button class="botao" id="ativo-voltar">← Todos os ativos</button></div>
+            <p class="sub" style="margin:6px 0 0">Administradora: ${esc(x.administradora || "—")} · participação do fundo ${pctG(part, 1)} · ABL total ${num(x.abl_total, 0)} m² · ABL própria
+              ${num(x.abl_propria, 0)} m² · ${pctG(x.pct_noi, 1)} do NOI do fundo · laudo ${x.laudo ? `R$ ${num(x.laudo / 1e6, 0)} mi (${x.ano}, 100%)` : "—"} · data-base ${mesG(GC.data_base)}</p></div>
+          <div class="painel largo" data-info="fii_gestora"><h2>Financeiro do ativo (R$ mi, 100% do shopping)</h2><div class="rolagem">${tabAtivo(["", "12 meses", "12 meses anteriores", "Variação", "12 meses na participação do fundo"],
+            fin.map(([r_, k]) => { const a = somaJan(sG(k, n_), L_), b = somaJan(sG(k, n_), L_ - 12);
+              return `<tr${/^NOI/.test(r_) ? ' class="subtotal"' : ""}><td style="text-align:left">${r_}</td><td>${mi_(a)}</td><td class="sub">${mi_(b)}</td><td class="sub">${varPct(a, b)}</td><td>${a != null && part != null ? mi_(a * part) : "—"}</td></tr>`; }))}</div>
+            <div class="rolagem">${tabAtivo(["Por m²", `${mesG(GC.meses[L_])}`, "12 meses antes", "Média de 12 meses"],
+              m2.map(([r_, k]) => { const s_ = sG(k, n_); return `<tr><td style="text-align:left">${r_}</td><td>${s_[L_] == null ? "—" : `R$ ${num(s_[L_], 2)}`}</td><td class="sub">${L_ >= 12 && s_[L_ - 12] != null ? `R$ ${num(s_[L_ - 12], 2)}` : "—"}</td><td class="sub">${media12G(s_) == null ? "—" : `R$ ${num(media12G(s_), 2)}`}</td></tr>`; }))}</div>
+            <div class="nota">${fonteG(GC)} 12 meses = soma dos 12 últimos meses da planilha (cálculo do site); na participação = × participação do fundo (cálculo do site).</div></div>
+          <div class="painel largo" data-info="fii_gestora"><h2>Operacional do ativo</h2><div class="rolagem">${tabAtivo(["", `${mesG(GC.meses[L_])}`, "12 meses antes", "Média de 12 meses"],
+            op.map(([r_, k]) => { const s_ = sG(k, n_); return `<tr><td style="text-align:left">${r_}</td><td>${pctG(s_[L_], 1)}</td><td class="sub">${pctG(L_ >= 12 ? s_[L_ - 12] : null, 1)}</td><td class="sub">${pctG(media12G(s_), 1)}</td></tr>`; }))}</div>
+            <div class="nota">${fonteG(GC)}</div></div>
+          ${painelG("ativo-noi", "NOI caixa mensal e soma de 12 meses (R$, 100% do shopping)", "fii_gestora")}
+          ${painelG("ativo-ocup", "Taxa de ocupação e inadimplência líquida (%)", "fii_gestora")}
+          ${painelG("ativo-ssr", "SSS e SSR × IPCA 12 meses (%)", "fii_gestora")}
+          ${painelG("ativo-m2", "Vendas por m² e NOI caixa por m² (R$, mensal)", "fii_gestora")}
+          <div class="painel largo" data-info="fii_gestora"><h2>Laudo de avaliação por ano</h2><div class="rolagem">${tabAtivo(["Ano", "Laudo (R$ mi, 100%)", "Variação", "Participação do fundo", "Laudo na participação (R$ mi)", "NOI caixa do ano (R$ mi, 100%)", "Cap rate do laudo"],
+            anosL.map((a, i) => [a, laudoS[i], partS[i], noiAno(a)]).filter(([, l]) => l != null).map(([a, l, p_, noi], j, arr) => { const ant = j > 0 ? arr[j - 1][1] : null, cap = noi && l ? noi / l : null;
+              return `<tr><td style="text-align:left">${a}</td><td>${num(l / 1e6, 1)}</td><td class="sub">${varPct(l, ant)}</td><td>${pctG(p_, 1)}</td><td>${p_ != null ? num((l * p_) / 1e6, 1) : "—"}</td><td>${noi == null ? "—" : num(noi / 1e6, 1)}</td><td>${cap != null && (cap < 0.03 || cap > 0.25) ? "⚠ " : ""}${pctG(cap, 1)}</td></tr>`; }))}</div>
+            <div class="nota">${fonteG(GC)} Cap rate do laudo = NOI caixa do ano ÷ laudo do ano (cálculo do site; ⚠ fora de 3% a 25%).</div></div>`;
+        const ser = (k, mult = 1) => GC.meses.map((m, i) => [`${m}-01`, sG(k, n_)[i] != null ? sG(k, n_)[i] * mult : null]).filter(([, v]) => v != null);
+        const noi12 = GC.meses.map((m, i) => [`${m}-01`, somaJan(sG("noi_caixa", n_), i)]).filter(([, v]) => v != null);
+        grafico(document.getElementById("ativo-noi"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "reais", eixoDir: "reais", series: [
+          { nome: "NOI caixa no mês", valores: ser("noi_caixa"), tipo: "bar", cor: COR.verde },
+          { nome: "Soma de 12 meses (eixo direito)", valores: noi12, tipo: "line", eixo: "dir", cor: COR.ambar }] });
+        grafico(document.getElementById("ativo-ocup"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "pctPronto", eixoDir: "pctPronto", series: [
+          { nome: "Ocupação", valores: ser("ocupacao", 100), tipo: "line", cor: COR.verde },
+          { nome: "Inadimplência líquida (eixo direito)", valores: ser("inadimplencia", 100), tipo: "line", eixo: "dir", cor: COR.vermelho }] });
+        const ssr = ser("ssr", 100);
+        grafico(document.getElementById("ativo-ssr"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "pctPronto", series: [
+          { nome: "SSR", valores: ssr, tipo: "line", cor: COR.ambar }, { nome: "SSS", valores: ser("sss", 100), tipo: "line", cor: COR.azul },
+          { nome: "IPCA 12 meses", valores: ipca12c.filter(([d]) => !ssr.length || d >= ssr[0][0]), tipo: "line", tracejado: true, cor: COR.cinza }] });
+        grafico(document.getElementById("ativo-m2"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "preco", eixoDir: "preco", series: [
+          { nome: "Vendas por m²", valores: ser("vendas_m2"), tipo: "bar", cor: COR.azul },
+          { nome: "NOI caixa por m² (eixo direito)", valores: ser("noi_m2_caixa"), tipo: "line", eixo: "dir", cor: COR.verde }] });
+        document.getElementById("ativo-voltar").addEventListener("click", () => desenhar("ativos"));
+      };
+
+      // página do imóvel pelo informe trimestral à CVM (todos os fundos)
+      const paginaAtivoC = (el, i) => {
+        const H = i.hist || { datas: [], vacancia: [], receita: [], inadimplencia: [], area: [] };
+        const recR = H.datas.map((d, j) => [d, H.receita[j] != null && receitaTri[d] ? (H.receita[j] / 100) * receitaTri[d] : null]);
+        const ult = H.datas.length - 1, ant = ult - 4;
+        const at = (k, j) => (j >= 0 && H[k] ? H[k][j] : null);
+        const recAno = (j) => (j >= 0 && recR[j] && recR[j][1] != null ? recR[j][1] * 4 : null);
+        const LH = i.laudo_hist || [];
+        const linhaC = (r_, a, b, fmt, nota = "") => `<tr><td style="text-align:left">${r_}${nota ? ` <span class="sub">(${nota})</span>` : ""}</td><td>${fmt(a)}</td><td class="sub">${fmt(b)}</td></tr>`;
+        el.innerHTML = `
+          <div class="painel largo"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <h2 style="margin:0">${esc(i.nome)}${i.cidade || i.uf ? ` · ${esc([i.cidade, i.uf].filter(Boolean).join(" · "))}` : ""}</h2><button class="botao" id="ativo-voltar">← Todos os ativos</button></div>
+            <p class="sub" style="margin:6px 0 0">${esc(i.endereco || "")} · inquilinos: ${(i.setores || []).map(([s_, v]) => `${esc(s_)} ${num(v, 0)}%`).join(", ") || "—"}</p></div>
+          <div class="painel largo" data-info="fii_carteira"><h2>Indicadores do imóvel</h2><div class="rolagem">${tabAtivo(["", triBR(H.datas[ult]), ant >= 0 ? triBR(H.datas[ant]) : "4 trimestres antes"], [
+            linhaC("Participação na receita do fundo", at("receita", ult), at("receita", ant), (v) => pctPronto(v, 2)),
+            linhaC("Receita anualizada do imóvel", recAno(ult), recAno(ant), (v) => (v == null ? "—" : `R$ ${num(v / 1e6, 1)} mi`), "% da receita × receita do trimestre × 4"),
+            linhaC("Receita anualizada por m²", recAno(ult) && at("area", ult) ? recAno(ult) / at("area", ult) : null, recAno(ant) && at("area", ant) ? recAno(ant) / at("area", ant) : null, (v) => (v == null ? "—" : `R$ ${num(v, 0)}`)),
+            linhaC("Vacância física", at("vacancia", ult), at("vacancia", ant), (v) => pctPronto(v, 1)),
+            linhaC("Inadimplência", at("inadimplencia", ult), at("inadimplencia", ant), (v) => pctPronto(v, 1)),
+            linhaC("Área", at("area", ult), at("area", ant), (v) => (v == null ? "—" : `${num(v, 0)} m²`)),
+            linhaC("Laudo", i.laudo, LH.length > 1 ? LH[LH.length - 2][1] : null, (v) => (v == null ? "—" : `R$ ${num(v / 1e6, 0)} mi`), LH.length ? `informe anual ${LH[LH.length - 1][0]}` : ""),
+            linhaC("Laudo por m²", i.laudo && i.area ? i.laudo / i.area : null, null, (v) => (v == null ? "—" : `R$ ${num(v, 0)}`)),
+            linhaC("Cap rate do laudo", capImv(i), null, (v) => pctPronto(v, 1), "receita anualizada ÷ laudo, aproximado")])}</div>
+            <div class="nota">Informe trimestral à CVM (por imóvel: área, vacância, inadimplência e participação na receita) e informe anual (laudo, ligado pelo nome). Receita do imóvel:
+              estimativa do site (% da receita × receita de aluguel do trimestre).</div></div>
+          ${painelG("ativo-rec", "Receita estimada do imóvel por trimestre (R$) e participação na receita do fundo (%)", "fii_carteira")}
+          ${painelG("ativo-vac", "Vacância física e inadimplência do imóvel (%)", "fii_carteira")}
+          ${LH.length ? painelG("ativo-laudo", "Laudo do imóvel por ano (R$) e valorização (%)", "fii_carteira") : ""}`;
+        const serH = (k) => H.datas.map((d, j) => [d, H[k][j]]).filter(([, v]) => v != null);
+        grafico(document.getElementById("ativo-rec"), { xTempo: true, eixoEsq: "reais", eixoDir: "pctPronto", series: [
+          { nome: "Receita do trimestre (estimada)", valores: recR.filter(([, v]) => v != null), tipo: "bar", cor: COR.verde },
+          { nome: "% da receita do fundo (eixo direito)", valores: serH("receita"), tipo: "line", eixo: "dir", cor: COR.ambar }] });
+        grafico(document.getElementById("ativo-vac"), { xTempo: true, eixoEsq: "pctPronto", series: [
+          { nome: "Vacância física", valores: serH("vacancia"), tipo: "line", cor: COR.vermelho },
+          { nome: "Inadimplência", valores: serH("inadimplencia"), tipo: "line", cor: COR.ambar }] });
+        if (LH.length) grafico(document.getElementById("ativo-laudo"), { eixoEsq: "reais", eixoDir: "pctPronto", rotulos: LH.map(([a]) => a), series: [
+          { nome: "Laudo", valores: LH.map(([, v]) => v), tipo: "bar", cor: COR.azul },
+          { nome: "Valorização no ano (eixo direito)", valores: LH.map(([, , z]) => z), tipo: "line", eixo: "dir", cor: COR.ambar }] });
+        document.getElementById("ativo-voltar").addEventListener("click", () => desenhar("ativos"));
+      };
+
+      const ativos = (el) => {
+        // fundos com planilha da gestora: tabela da gestora; os demais: imóveis do informe trimestral à CVM. Clique abre a página do ativo.
+        const tabG = GC ? tabela([["Shopping", true], ["Local", true], ["Participação"], ["ABL própria"], ["% do NOI"], ["Ocupação"], ["SSR"], ["NOI caixa 12m (R$ mi, 100%)"], ["Laudo (R$ mi, 100%)"], ["Cap rate do laudo"]],
+          linhasG.map((x, j) => `<tr class="clicavel" data-ativo="${j}"><td style="text-align:left"><a>${esc(x.nome)}</a></td><td style="text-align:left" class="sub">${esc(x.local)}</td><td>${pctG(x.participacao, 1)}</td>
+            <td>${num(x.abl_propria, 0)} m²</td><td>${pctG(x.pct_noi, 1)}</td><td>${pctG(x.ocup, 1)}</td><td>${pctG(x.ssr, 1)}</td><td>${x.noi == null ? "—" : num(x.noi / 1e6, 1)}</td>
+            <td>${x.laudo == null ? "—" : `${num(x.laudo / 1e6, 0)} <span class="sub">(${x.ano})</span>`}</td><td>${x.cap != null && !x.capOk ? "⚠ " : ""}${pctG(x.cap, 1)}</td></tr>`)) : "";
+        const tabC = tabela([["Imóvel", true], ["Local", true], ["Área"], ["% da receita"], ["Vacância"], ["Inadimplência"], ["Laudo (R$ mi)"], ["Laudo/m²"], ["Cap rate do laudo"], ["Inquilinos", true]],
+          ordenados.map((i, j) => `<tr class="clicavel" data-imovel="${j}"><td style="text-align:left"><a>${esc(i.nome)}</a></td><td style="text-align:left" class="sub">${local(i)}</td>
+            <td>${num(i.area, 0)} m²</td><td>${pctPronto(i.receita, 1)}</td><td>${pctPronto(i.vacancia, 1)}</td><td>${pctPronto(i.inadimplencia, 1)}</td>
+            <td>${i.laudo ? num(i.laudo / 1e6, 0) : "—"}</td><td>${i.laudo && i.area ? `R$ ${num(i.laudo / i.area, 0)}` : "—"}</td><td>${pctPronto(capImv(i), 1)}</td>
+            <td style="text-align:left;white-space:normal" class="sub">${(i.setores || []).slice(0, 2).map(([s_, v]) => `${esc(s_)} ${num(v, 0)}%`).join(", ") || "—"}</td></tr>`));
+        const extras = [CT.terrenos.length ? `Terrenos: ${CT.terrenos.map((t) => `${esc(t.endereco)} (${num(t.area, 0)} m²)`).join("; ")}.` : "",
+          CT.outros_imoveis.length ? `Em obra ou à venda: ${CT.outros_imoveis.map((o) => esc(o.nome || o.endereco || "")).join("; ")}.` : "",
+          CT.laudos_sem_par && CT.laudos_sem_par.length ? `Laudos do informe anual sem imóvel correspondente pelo nome: ${CT.laudos_sem_par.map(esc).join(", ")}.` : ""].filter(Boolean).join(" ");
+        el.innerHTML = `
+          ${GC ? `<div class="painel largo" data-info="fii_gestora"><h2>Ativos · planilha da gestora · data-base ${mesG(GC.data_base)} · clique no ativo para abrir</h2>
+            <div class="rolagem">${tabG}</div><div class="nota">${fonteG(GC)} NOI 12m = soma dos 12 últimos meses (cálculo do site); cap rate do laudo = NOI 12m ÷ laudo, ambos de 100% do ativo
+              (cálculo do site; ⚠ fora de 3% a 25%). Local como está na capa da planilha.</div></div>` : ""}
+          ${GC ? `<details class="painel largo"><summary>Imóveis no informe trimestral à CVM (${imv.length}) · clique no imóvel para abrir</summary><div class="rolagem">${tabC}</div></details>`
+            : `<div class="painel largo" data-info="fii_carteira"><h2>Ativos · informe trimestral à CVM · ${triBR(f.imoveis_data)} · clique no imóvel para abrir</h2><div class="rolagem">${tabC}</div>
+              <div class="nota">Local pelo endereço informado. Laudo: informe anual à CVM (${CT.laudo_ano || "—"}), ligado pelo nome. Cap rate do laudo = % da receita × receita anualizada ÷ laudo (aproximado, cálculo do site).
+              ${extras}</div></div>`}`;
+        el.onclick = (ev) => {
+          const tg = ev.target.closest("[data-ativo]"), tc = ev.target.closest("[data-imovel]");
+          if (!tg && !tc) return;
+          limparGraficos(); el.onclick = null;
+          if (tg) paginaAtivoG(el, linhasG[Number(tg.dataset.ativo)]); else paginaAtivoC(el, ordenados[Number(tc.dataset.imovel)]);
+          el.scrollIntoView({ block: "start" });
+        };
+      };
+
+      const desenhar = (k) => { limparGraficos(); bloco = k; CART_FII = k; const el = document.getElementById("cart-conteudo"); (k === "ativos" ? ativos : visao)(el); };
+      area().innerHTML = `${seletor("sel-cart", [["visao", "Visão geral"], ["ativos", "Ativos"]], bloco)}<div class="grade" id="cart-conteudo"></div>`;
       aoEscolher("sel-cart", desenhar);
       desenhar(bloco);
     },
     demonstrativos: async () => {
-      ["fii_dre", "fii_bp", "fii_dfc"].forEach((k) => { if (!DF_ABERTAS[k]) DF_ABERTAS[k] = new Set(); });
-      const alav = `${painelG("fii-alav", "Passivo ÷ ativo (%, mensal, informe mensal à CVM)", "fii_alavancagem")}`;
+      // Demonstrativos pelo informe trimestral estruturado da CVM (resultado por competência e pelo caixa) e balanço do informe mensal
+      const D = f.demonstrativo;
+      const GD = f.gestora ? await dados(`dados/fiis/gestora/${id}.json`).catch(() => null) : null;
+      const gDem = GD ? demonstrativosGestora(GD) : "";
+      const alav = painelG("fii-alav", "Passivo ÷ ativo (%, mensal, informe mensal à CVM)", "fii_alavancagem");
       const desenharAlav = () => grafico(document.getElementById("fii-alav"), { xTempo: true, deslizante: true, inicioTempo: desde(5), eixoEsq: "pctPronto", limitesEsq: [0, null], series: [
         { nome: "Passivo ÷ ativo", valores: passivoAtivo, tipo: "line", cor: COR.vermelho }] });
-      if (!f.acompanhado) {
-        area().innerHTML = `<div class="grade">${emBreve("Demonstrativos financeiros", `DRE, balanço e fluxo de caixa saem das demonstrações auditadas (PDF) e são montados só para os fundos
-          acompanhados; ${esc(C.ticker)} não está na lista.`, "fii_demonstrativos")}${alav}</div>`;
+      if (!D || !D.datas.length) {
+        area().innerHTML = `<div class="grade">${emBreve("Demonstrativos", "Sem informe trimestral à CVM para este fundo.", "fii_demonstrativos")}${gDem}${alav}</div>`;
         desenharAlav();
         return;
       }
-      const D = await dados(`dados/fiis/dfs/${id}.json`).catch(() => null);
-      if (!D || !Object.keys(D.anos || {}).length) {
-        area().innerHTML = `<div class="grade">${emBreve("Demonstrativos financeiros", "As demonstrações deste fundo ainda não foram lidas.", "fii_demonstrativos")}${alav}</div>`;
-        desenharAlav();
-        return;
-      }
-      const anos = Object.keys(D.anos).sort();
-      const A = (a) => D.anos[a] || {};
-      const val = (dem, k) => anos.map((a) => { const x = A(a)[dem]; return x && x[k] != null ? x[k] * 1e3 : null; });  // PDF em R$ mil → R$
-      const soma = (...ss) => anos.map((_, i) => (ss.every((s) => s[i] != null) ? ss.reduce((t, s) => t + s[i], 0) : null));
-      const temValor = (v) => v.some((x) => x);
-      // DRE
-      const dv = (k) => val("dre", k);
-      const z = (k) => dv(k).map((x, i) => x ?? (A(anos[i]).dre ? 0 : null));  // linha ausente no ano = zero, se o ano tem DRE
-      const resProp = soma(z("aluguel"), z("multas"), z("desp_imoveis"));
-      const antes = soma(resProp, z("venda_imoveis"), z("spe"), z("correcao"), z("ajuste_vj"), z("aplicacoes"));
-      const nomesDesp = [...new Set(anos.flatMap((a) => Object.keys((A(a).dre || {}).despesas || {})))];
-      const linhasDRE = [
-        { r: "Receita de aluguéis", n: 0, k: "aluguel", v: z("aluguel") },
-        { r: "Multas contratuais", n: 0, k: "multas", v: z("multas") },
-        { r: "Despesas com imóveis", n: 0, k: "desp_imoveis", v: z("desp_imoveis") },
-        { r: "Resultado de propriedades", n: -1, k: "res_prop", v: resProp },
-        { r: "Resultado na venda de imóveis", n: 0, k: "venda_imoveis", v: z("venda_imoveis") },
-        ...(temValor(z("spe")) ? [{ r: "Resultado de SPEs", n: 0, k: "spe", v: z("spe") }] : []),
-        { r: "Correção das obrigações por aquisição de imóveis", n: 0, k: "correcao", v: z("correcao") },
-        { r: "Ajuste a valor justo dos imóveis", n: 0, k: "ajuste_vj", v: z("ajuste_vj") },
-        { r: "Resultado de aplicações financeiras", n: 0, k: "aplicacoes", v: z("aplicacoes") },
-        { r: "Resultado do fundo antes das despesas", n: -1, k: "antes", v: antes },
-        { r: "Despesas do fundo", n: 0, k: "despesas_fundo", v: z("despesas_fundo") },
-        ...nomesDesp.map((nm) => ({ r: nm, n: 1, k: `d:${nm}`, v: anos.map((a) => { const d = A(a).dre; return d ? ((d.despesas || {})[nm] || 0) * 1e3 : null; }) })),
-        { r: "Lucro líquido", n: -1, k: "lucro", v: dv("lucro") },
-        { r: "Lucro sem o ajuste a valor justo dos imóveis", n: 0, k: "lucro_sem_vj", v: soma(dv("lucro"), z("ajuste_vj").map((x) => (x == null ? null : -x))) }];
-      // Balanço
-      const bv = (k) => val("bp", k).map((x, i) => x ?? (A(anos[i]).bp ? 0 : null));
-      const linhasBP = [
-        { r: "Caixa e aplicações de liquidez", n: 0, k: "caixa", v: bv("caixa") },
-        { r: "Aplicações financeiras imobiliárias (FII, CRI, LCI)", n: 0, k: "aplic_imob", v: bv("aplic_imob") },
-        { r: "Imóveis (propriedades para investimento)", n: 0, k: "imoveis", v: bv("imoveis") },
-        { r: "Participações em SPEs", n: 0, k: "spe", v: bv("spe") },
-        { r: "Recebíveis e outros ativos", n: 0, k: "outros_ativos", v: bv("outros_ativos") },
-        { r: "Ativo total", n: -1, k: "ativo_total", v: val("bp", "ativo_total") },
-        { r: "Obrigações por aquisição de imóveis", n: 0, k: "obrig_aquisicao", v: bv("obrig_aquisicao") },
-        { r: "Securitização de recebíveis", n: 0, k: "securitizacao", v: bv("securitizacao") },
-        { r: "Rendimentos a distribuir", n: 0, k: "rendimentos", v: bv("rendimentos") },
-        { r: "Outros passivos", n: 0, k: "outros_passivos", v: bv("outros_passivos") },
-        { r: "Passivo total", n: -1, k: "passivo_total", v: val("bp", "passivo_total") },
-        { r: "Patrimônio líquido", n: -1, k: "pl", v: val("bp", "pl") },
-        { r: "Dívida (aquisição de imóveis + securitização)", n: 0, k: "divida", v: soma(bv("obrig_aquisicao"), bv("securitizacao")) }];
-      // DFC
-      const fv = (k) => val("dfc", k).map((x, i) => x ?? (A(anos[i]).dfc ? 0 : null));
-      const linhasDFC = [
-        { r: "Fluxo de caixa operacional (FCO)", n: 0, k: "fco", v: val("dfc", "fco") },
-        { r: "Aluguéis recebidos", n: 1, k: "alugueis", v: fv("alugueis") },
-        { r: "Outras receitas e despesas", n: 1, k: "fco_outros", v: fv("fco_outros") },
-        { r: "Fluxo de caixa de investimento (FCInv)", n: 0, k: "fcinv", v: val("dfc", "fcinv") },
-        { r: "Compra de imóveis", n: 1, k: "compra_imoveis", v: fv("compra_imoveis") },
-        { r: "Venda de imóveis", n: 1, k: "venda_imoveis", v: fv("venda_imoveis") },
-        { r: "Outros", n: 1, k: "fcinv_outros", v: fv("fcinv_outros") },
-        { r: "Fluxo de caixa de financiamento (FCFin)", n: 0, k: "fcfin", v: val("dfc", "fcfin") },
-        { r: "Rendimentos pagos", n: 1, k: "rendimentos_pagos", v: fv("rendimentos_pagos") },
-        { r: "Emissão de cotas", n: 1, k: "emissao", v: fv("emissao") },
-        { r: "Outros", n: 1, k: "fcfin_outros", v: fv("fcfin_outros") },
-        { r: "Variação do caixa", n: -1, k: "variacao", v: val("dfc", "variacao") },
-        { r: "Caixa no início do ano", n: 0, k: "caixa_inicio", v: val("dfc", "caixa_inicio") },
-        { r: "Caixa no fim do ano", n: 0, k: "caixa_fim", v: val("dfc", "caixa_fim") }];
-      let fim = anos[anos.length - 1];
-      const desenhar = () => {
-        const iFim = anos.indexOf(fim);
-        const per = anos.map((a, i) => ({ rotulo: a, idx: [i] })).slice(Math.max(0, iFim - 3), iFim + 1);
-        const fontes = per.map((p) => { const x = A(p.rotulo); return `${p.rotulo}: ${x.parecer ? `parecer ${esc(x.parecer.toLowerCase())}` : "—"}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">PDF</a>` : ""}`; });
-        const faltas = per.flatMap((p) => ["dre", "bp", "dfc"].filter((k) => !A(p.rotulo)[k]).map((k) => `${p.rotulo} (${{ dre: "DRE", bp: "balanço", dfc: "DFC" }[k]})`));
-        document.getElementById("dem-corpo").innerHTML = `
-          <div class="painel largo" data-info="fii_demonstrativos"><h2>DRE (R$ mil)</h2>${botaoTudoDF("fii_dre")}<div class="rolagem">${tabelaDF(linhasDRE, per, false, "aluguel", 1e3, "fii_dre")}</div>
-            <div class="nota">(%) = sobre a receita de aluguéis. Clique em ▸ Despesas do fundo para abrir os itens.</div></div>
-          <div class="painel largo" data-info="fii_demonstrativos"><h2>Balanço patrimonial (R$ mil)</h2>${botaoTudoDF("fii_bp")}<div class="rolagem">${tabelaDF(linhasBP, per, false, "ativo_total", 1e3, "fii_bp")}</div>
-            <div class="nota">(%) = sobre o ativo total. "Recebíveis e outros" e "Outros passivos" = total menos as linhas mostradas.</div></div>
-          <div class="painel largo" data-info="fii_demonstrativos"><h2>Fluxo de caixa (R$ mil)</h2>${botaoTudoDF("fii_dfc")}<div class="rolagem">${tabelaDF(linhasDFC, per, false, null, 1e3, "fii_dfc")}</div>
-            <div class="nota">Método direto. "Outros" = total da atividade menos as linhas mostradas (inclui o que o PDF não detalha, como integralização de cotas em imóveis).</div></div>
-          <div class="painel largo" data-info="fii_demonstrativos"><h2>Fonte e parecer do auditor</h2><p class="sub" style="margin:0">${fontes.join(" · ")}</p>
-            ${faltas.length ? `<p class="sub">Sem dado conferido: ${faltas.join(", ")} (página em imagem ou valores que não fecham com os totais do PDF).</p>` : ""}</div>`;
+      const ESTR = [  // [rótulo, chave, tipo]: g = título de grupo, i = item, s = subtotal, t = total
+        ["Imóveis para renda", null, "g"], ["Receita de aluguel", "Receita_Aluguel_Investimento", "i"], ["Manutenção", "Despesa_Manutencao_Investimento", "i"],
+        ["Receita de venda de imóveis", "Receita_Venda_Investimento", "i"], ["Custo dos imóveis vendidos", "Custo_Investimento", "i"],
+        ["Ajuste a valor justo (reavaliação)", "Ajuste_Justo_Investimento", "i"], ["Outras receitas e despesas dos imóveis", "Outras_Receitas_Despesas_Investimento", "i"],
+        ["Resultado dos imóveis", "Resultado_Liquido_Renda", "s"],
+        ["Imóveis em estoque (para venda)", null, "g"], ["Receita de venda", "Receita_Venda_Estoque", "i"], ["Custo", "Custo_Estoque", "i"],
+        ["Ajuste de realização", "Ajuste_Realizacao_Estoque", "i"], ["Outras", "Outras_Receitas_Despesas_Estoque", "i"], ["Resultado do estoque", "Resultado_Liquido_Estoque", "s"],
+        ["Títulos e cotas (CRI, LCI, cotas de FII)", null, "g"], ["Juros e rendimentos", "Receita_Juros_TVM", "i"], ["Ajuste a valor justo", "Ajuste_Justo_TVM", "i"],
+        ["Resultado na venda", "Resultado_Venda_TVM", "i"], ["Outras", "Outras_Receitas_Despesas_TVM", "i"], ["Resultado de títulos e cotas", "Resultado_Liquido_TVM", "s"],
+        ["Resultado dos ativos", "Resultado_Liquido_Total", "t"],
+        ["Aplicações de liquidez", "Resultado_Liquido_Recurso_Liquidez", "s"], ["Derivativos", "Resultado_Liquido_Derivativos", "s"],
+        ["Despesas do fundo", null, "g"], ["Taxa de administração", "Taxa_Administracao", "i"], ["Taxa de performance", "Taxa_Desempenho", "i"],
+        ["Consultoria especializada", "Despesa_Consultoria_Especializada", "i"], ["Empresa especializada", "Despesa_Empresa_Especializada", "i"],
+        ["Formador de mercado", "Despesa_Formador_Mercado", "i"], ["Custódia", "Despesa_Custodia", "i"], ["Auditoria", "Despesa_Auditoria_Independente", "i"],
+        ["Representante dos cotistas", "Despesa_Representantes_Cotistas", "i"], ["Impostos e contribuições", "Taxa_Imposto_Contribuicao", "i"],
+        ["Comissões e emolumentos", "Despesa_Comissoes_Emolumentos", "i"], ["Honorários e defesas", "Despesa_Honorarios_Defesas", "i"],
+        ["Seguros", "Despesa_Contratos_Seguros", "i"], ["Avaliações (laudos)", "Despesa_Avaliacoes", "i"], ["Ingresso e saída de cotistas", "Taxa_Ingresso_Saida_Cotista", "i"],
+        ["Cartório", "Despesa_Registro_Cartorio", "i"], ["Outras despesas", "Outras_Receitas_Depesas", "i"], ["Total de despesas", "Total_Receitas_Despesas", "s"],
+        ["Resultado do período", "Resultado_Trimestral_Liquido", "t"]];
+      let base = "caixa", per = "trimestral";
+      const cotasFim = (d) => { let c = null; M.datas.forEach((x, i) => { if (x.slice(0, 7) <= d.slice(0, 7) && M.cotas[i]) c = M.cotas[i]; }); return c; };
+      // colunas do período escolhido: [rótulo, índices dos trimestres somados, data final]
+      const colunas = () => {
+        const ds = D.datas, n_ = ds.length;
+        if (per === "trimestral") return ds.slice(-8).map((d, j) => [triBR(d), [n_ - Math.min(8, n_) + j], d]);
+        if (per === "12m") return ds.map((d, i) => (i >= 3 ? [`12m até ${triBR(d)}`, [i - 3, i - 2, i - 1, i], d] : null)).filter(Boolean).slice(-6);
+        const anos = {}; ds.forEach((d, i) => (anos[d.slice(0, 4)] = [...(anos[d.slice(0, 4)] || []), i]));
+        return Object.entries(anos).slice(-6).map(([a, ix]) => [ix.length === 4 ? a : `${a} (até ${triBR(ds[ix[ix.length - 1]])})`, ix, ds[ix[ix.length - 1]]]);
       };
-      area().innerHTML = `<div class="cabecalho" style="margin-bottom:8px"><div class="sub">Demonstrações financeiras anuais auditadas (Fundos.NET), resumidas pelo site</div>
-          <label class="sub">Até: <select id="dem-fim" class="filtro" style="width:auto;display:inline-block">${anos.slice().reverse().map((a) => `<option ${a === fim ? "selected" : ""}>${a}</option>`).join("")}</select></label></div>
-        <div class="grade" id="dem-corpo"></div><div class="grade">${alav}</div>
-        <div class="nota secao">Cada demonstração é conferida contra os totais do próprio PDF (DRE: lucro líquido; balanço: ativo = passivo + PL; DFC: soma igual à variação do caixa).
-          Ano sem conferência vem da coluna "ano anterior" do PDF seguinte ou fica em branco. Valores em R$ mil, como nas demonstrações.</div>`;
-      document.getElementById("dem-fim").addEventListener("change", (ev) => { fim = ev.target.value; desenhar(); });
-      document.getElementById("dem-corpo").addEventListener("click", (ev) => {
-        const tudo = ev.target.closest(".df-tudo"), conta = ev.target.closest(".abre-conta[data-df]");
-        if (tudo) { const s = DF_ABERTAS[tudo.dataset.df]; if (s.has("*")) s.clear(); else s.add("*"); }
-        else if (conta) {
-          const s = DF_ABERTAS[conta.dataset.df], i = Number(conta.dataset.i);
-          if (s.has("*")) { s.clear(); document.querySelectorAll(`.abre-conta[data-df="${conta.dataset.df}"]`).forEach((x) => Number(x.dataset.i) !== i && s.add(Number(x.dataset.i))); }
-          else if (s.has(i)) s.delete(i); else s.add(i);
-        } else return;
-        desenhar();
-      });
+      const somaIx = (v, ix) => (v && ix.some((i) => v[i] != null) ? ix.reduce((t, i) => t + (v[i] || 0), 0) : null);
+      const fmtMil = (v) => (v == null ? "—" : num(v / 1e3, 0));
+      const desenhar = () => {
+        limparGraficos();
+        const cols = colunas(), V = D[base === "caixa" ? "caixa" : "competencia"];
+        const linhasV = ESTR.map(([rot, k, t]) => [rot, k, t, k ? cols.map(([, ix]) => somaIx(V[k], ix)) : null]);
+        // tira itens e grupos sem valor nas colunas mostradas
+        const temV = (vals) => vals && vals.some((x) => x);
+        const vis = linhasV.filter(([, , t, vals], i) => {
+          if (t === "t") return true;
+          if (t !== "g") return temV(vals);
+          let j = i + 1;
+          while (j < linhasV.length && linhasV[j][2] === "i") { if (temV(linhasV[j][3])) return true; j++; }
+          return j < linhasV.length && temV(linhasV[j][3]);
+        });
+        const decl = cols.map(([, ix]) => somaIx(D.rendimentos_declarados, ix));
+        const res = linhasV.find(([, k]) => k === "Resultado_Trimestral_Liquido")[3];
+        const porCota = (vals) => cols.map(([, , d], j) => (vals[j] != null && cotasFim(d) ? vals[j] / cotasFim(d) : null));
+        const lin = (rot, vals, t, fmt = fmtMil) => `<tr${t === "t" ? ' class="subtotal"' : ""}><td style="text-align:left;${t === "i" ? "padding-left:22px" : ""}${t === "g" ? ";color:var(--texto-forte)" : ""}">${t === "s" ? `<b>${rot}</b>` : rot}</td>${
+          vals ? vals.map((x) => `<td class="${x < 0 ? "neg" : ""}">${fmt(x)}</td>`).join("") : cols.map(() => "<td></td>").join("")}</tr>`;
+        const bal = D.balanco || { datas: [], ativo: {}, passivo: {} };
+        const colsB = cols.map(([rot, , d]) => [rot.replace("12m até ", ""), bal.datas.indexOf(d)]).filter(([, i]) => i >= 0);
+        const somaG = (g) => colsB.map(([, i]) => Object.values(bal[g]).reduce((t, v) => t + (v[i] || 0), 0));
+        document.getElementById("dem-corpo").innerHTML = `
+          <div class="painel largo" data-info="fii_demonstrativos"><h2>Resultado ${base === "caixa" ? "pelo caixa (base da distribuição)" : "por competência (contábil)"} · R$ mil</h2>
+            <div class="rolagem">${tabela([["", true], ...cols.map(([r]) => [r])], [
+              ...vis.map(([rot, , t, vals]) => lin(rot, vals, t)),
+              lin("Rendimentos declarados", decl, "s"),
+              lin("Resultado do período por cota (R$)", porCota(res), "i", (x) => (x == null ? "—" : num(x, 2))),
+              lin("Rendimentos declarados por cota (R$)", porCota(decl), "i", (x) => (x == null ? "—" : num(x, 2)))])}</div>
+            <div class="nota">Informe trimestral à CVM (resultado contábil e financeiro), como a administradora informou; linhas sem valor no período não aparecem. Por cota: ÷ cotas no fim
+              do período (cálculo do site). Rendimentos declarados: a CVM traz o acumulado do semestre; o site separa o trimestre.</div></div>
+          <div class="painel largo" data-info="fii_demonstrativos"><h2>Balanço resumido no fim do período · R$ mil</h2>
+            <div class="rolagem">${tabela([["", true], ...colsB.map(([r]) => [r])], [
+              lin("Ativo", null, "g"), ...Object.entries(bal.ativo).map(([k, v]) => lin(esc(k), colsB.map(([, i]) => v[i]), "i")), lin("Ativo total", somaG("ativo"), "t"),
+              lin("Passivo", null, "g"), ...Object.entries(bal.passivo).map(([k, v]) => lin(esc(k), colsB.map(([, i]) => v[i]), "i")),
+              lin("Passivo total", colsB.map(([, i]) => bal.total_passivo[i]), "s"), lin("Patrimônio líquido", colsB.map(([, i]) => bal.pl[i]), "t")])}</div>
+            <div class="nota">Informe mensal à CVM do último mês de cada período (ativo e passivo por grupo; patrimônio líquido).</div></div>`;
+        desenharAlav();
+      };
+      area().innerHTML = `<div style="display:flex;gap:14px;flex-wrap:wrap">${seletor("dem-base", [["caixa", "Pelo caixa"], ["competencia", "Por competência"]], base)}
+          ${seletor("dem-per", [["trimestral", "Trimestral"], ["12m", "12 meses"], ["anual", "Anual"]], per)}</div>
+        <div class="grade" id="dem-corpo"></div><div class="grade">${alav}${gDem}</div>`;
+      aoEscolher("dem-base", (k) => { base = k; desenhar(); });
+      aoEscolher("dem-per", (k) => { per = k; desenhar(); });
       desenhar();
-      desenharAlav();
     },
     documentos: () => {
-      let filtro = "todos";
+      let filtro = "todos", anoF = "", mesF = "";
+      const anosDoc = [...new Set(docsAtivos.map((d) => (d.data || "").slice(0, 4)).filter(Boolean))].sort().reverse();
       const desenhar = () => {
         const re = (FILTROS_DOC_FII.find(([k]) => k === filtro) || [])[2];
-        const docs = docsAtivos.filter((d) => !re || re.test(textoDoc(d)));
+        const docs = docsAtivos.filter((d) => (!re || re.test(textoDoc(d))) && (!anoF || (d.data || "").startsWith(anoF)) && (!mesF || (d.data || "").slice(5, 7) === mesF));
         document.getElementById("lista-docs-fii").innerHTML = docs.length ? tabela([["Entrega"], ["Documento", true], ["Tipo", true], ["Referência"]],
           docs.map((d) => {
             const fato = /fato relevante/i.test(d.categoria);
             return `<tr><td>${dataBR((d.data || "").slice(0, 10))}</td><td style="text-align:left;white-space:normal">${fato ? "<b>" : ""}<a href="https://fnet.bmfbovespa.com.br/fnet/publico/exibirDocumento?id=${d.id}"
               target="_blank" rel="noopener">${esc(d.categoria)}</a>${fato ? "</b>" : ""}</td>
               <td style="text-align:left;white-space:normal" class="sub">${esc(d.tipo || d.especie || "")}</td><td class="sub">${esc(d.referencia ? d.referencia.split("-").reverse().join("/") : "")}</td></tr>`;
-          })) : `<p class="sub">Nenhum documento deste tipo entre os ${docsAtivos.length} ativos guardados.</p>`;
+          })) : `<p class="sub">Nenhum documento deste tipo${anoF || mesF ? " no período escolhido" : ""} entre os ${docsAtivos.length} ativos guardados.</p>`;
       };
       area().innerHTML = `<div class="painel" data-info="fii_documentos"><h2>Documentos ativos no Fundos.NET</h2>
           ${seletor("filtro-docs-fii", FILTROS_DOC_FII.map(([k, r]) => [k, r]), filtro)}
+          <div style="margin:0 0 8px"><label class="sub">Entrega: <select id="docs-ano" class="filtro" style="width:auto;display:inline-block"><option value="">todos os anos</option>${anosDoc.map((a) => `<option>${a}</option>`).join("")}</select></label>
+            <select id="docs-mes" class="filtro" style="width:auto;display:inline-block"><option value="">todos os meses</option>${MESES.map((m_, i) => `<option value="${String(i + 1).padStart(2, "0")}">${m_}</option>`).join("")}</select></div>
         <div class="rolagem rolagem-y" id="lista-docs-fii" style="max-height:70vh"></div>
         <div class="nota">Só os documentos ativos (versões substituídas e cancelados ficam de fora), do mais recente para o mais antigo, com link para o documento oficial.
           Fatos relevantes em negrito.</div></div>`;
       aoEscolher("filtro-docs-fii", (k) => { filtro = k; desenhar(); });
+      document.getElementById("docs-ano").addEventListener("change", (ev) => { anoF = ev.target.value; desenhar(); });
+      document.getElementById("docs-mes").addEventListener("change", (ev) => { mesF = ev.target.value; desenhar(); });
       desenhar();
     },
   };

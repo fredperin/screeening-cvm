@@ -57,7 +57,7 @@ URL_FNET = ("https://fnet.bmfbovespa.com.br/fnet/publico/pesquisarGerenciadorDoc
 URL_DOC_FNET = "https://fnet.bmfbovespa.com.br/fnet/publico/exibirDocumento?id={id}"
 URL_XML_FNET = "https://fnet.bmfbovespa.com.br/fnet/publico/downloadDocumento?id={id}"
 DIR_AVISOS = DIR_CACHE / "avisos_rendimentos"
-MESES_AVISOS = 14           # avisos estruturados de rendimentos lidos para trás (o DY 12m precisa de 12 meses)
+INICIO_AVISOS = "2016-01-01"  # avisos estruturados de rendimentos lidos desde o início (fonte oficial do rendimento mensal; a Yahoo só antes do 1º aviso)
 MAX_AVISOS_EXECUCAO = 700   # primeira carga espalhada em algumas execuções (os mais recentes primeiro)
 DIR_DOCS = DIR_CACHE / "documentos"
 DOCS_INICIAIS = 300         # primeira carga: os 300 documentos mais recentes de cada fundo
@@ -353,13 +353,13 @@ def ler_aviso(id_doc):
 def rendimentos_oficiais(universo, documentos, falhas):
     """ticker -> {"rendimentos": [[data-com, R$/cota, pagamento, id do aviso]], "amortizacoes": [...], "desde": data do aviso mais
     antigo lido}. Só avisos ativos (o reenviado substitui o anterior, que fica inativo)."""
-    corte = (date.today() - timedelta(days=MESES_AVISOS * 31)).isoformat()
+    corte = INICIO_AVISOS
     pendentes = []
     for cnpj, ticker in universo:
         for d in documentos.get(cnpj) or []:
             if _aviso_rendimento(d) and (d["data"] or "") >= corte and not (DIR_AVISOS / f"{d['id']}.json").exists():
                 pendentes.append(d)
-    pendentes.sort(key=lambda d: d["data"] or "", reverse=True)
+    pendentes.sort(key=lambda d: d["data"] or "", reverse=True)  # os mais recentes primeiro; o histórico chega em algumas execuções
     if len(pendentes) > MAX_AVISOS_EXECUCAO:
         print(f"Avisos de rendimentos: {len(pendentes)} a ler; {MAX_AVISOS_EXECUCAO} nesta execução, o resto nas próximas")
     erros = 0
@@ -750,6 +750,61 @@ def medianas_trimestrais(series):
     return out
 
 
+# ---------------- demonstrativos: informe trimestral estruturado (resultado) e informe mensal (balanço) ----------------
+CHAVES_DRE = ("Receita_Aluguel_Investimento", "Despesa_Manutencao_Investimento", "Receita_Venda_Investimento", "Custo_Investimento",
+              "Ajuste_Justo_Investimento", "Outras_Receitas_Despesas_Investimento", "Resultado_Liquido_Renda",
+              "Receita_Venda_Estoque", "Custo_Estoque", "Ajuste_Realizacao_Estoque", "Outras_Receitas_Despesas_Estoque", "Resultado_Liquido_Estoque",
+              "Receita_Juros_TVM", "Ajuste_Justo_TVM", "Resultado_Venda_TVM", "Outras_Receitas_Despesas_TVM", "Resultado_Liquido_TVM",
+              "Resultado_Liquido_Total", "Receita_Juros_Aplicacao", "Ajuste_Justo_Aplicacao", "Resultado_Venda_Aplicacao",
+              "Outras_Receitas_Despesas_Aplicacao", "Resultado_Liquido_Recurso_Liquidez", "Resultado_Liquido_Derivativos",
+              "Taxa_Administracao", "Taxa_Desempenho", "Despesa_Consultoria_Especializada", "Despesa_Empresa_Especializada",
+              "Despesa_Formador_Mercado", "Despesa_Custodia", "Despesa_Auditoria_Independente", "Despesa_Representantes_Cotistas",
+              "Taxa_Imposto_Contribuicao", "Despesa_Comissoes_Emolumentos", "Despesa_Honorarios_Defesas", "Despesa_Contratos_Seguros",
+              "Despesa_Avaliacoes", "Taxa_Ingresso_Saida_Cotista", "Despesa_Registro_Cartorio", "Outras_Receitas_Depesas",
+              "Total_Receitas_Despesas", "Resultado_Trimestral_Liquido")
+
+
+def _coluna_dre(chave, base):
+    """Nome da coluna no informe trimestral (o grupo de imóveis muda de nome entre competência e caixa)."""
+    if chave == "Resultado_Liquido_Renda":
+        return "Resultado_Liquido_Renda_Contabil" if base == "Contabil" else "Resultado_Liquido_Renda_Investimento_Financeiro"
+    return f"{chave}_{base}"
+
+
+def demonstrativo_trimestral(res, ap, mensal, renda):
+    """Resultado de cada trimestre pelo regime de competência e pelo caixa, linha a linha como no informe trimestral à CVM, e balanço
+    resumido no fim de cada trimestre (informe mensal: ativo e passivo por grupo, patrimônio líquido). Números como a administradora
+    informou; só as linhas com algum valor no fundo."""
+    if res is None or res.empty:
+        return None
+    res = res.sort_values("Data_Referencia")
+    datas = res["Data_Referencia"].tolist()
+    saida = {"datas": datas, "competencia": {}, "caixa": {}}
+    for base, nome in (("Contabil", "competencia"), ("Financeiro", "caixa")):
+        for k in CHAVES_DRE:
+            c = _coluna_dre(k, base)
+            if c not in res.columns:
+                continue
+            v = _lista(_num(res[c]), 0)
+            if any(x for x in v):
+                saida[nome][k] = v
+    por = {x["data"]: x for x in renda}
+    saida["rendimentos_declarados"] = [(por.get(d) or {}).get("distribuido") for d in datas]
+    # balanço no fim de cada trimestre
+    if ap is not None and not ap.empty:
+        ap_mes = {r["Data_Referencia"][:7]: r for _, r in ap.sort_values("Data_Referencia").iterrows()}
+        idx = {d[:7]: i for i, d in enumerate(mensal["datas"])}
+        comps = [(d, composicao(ap_mes[d[:7]])) for d in datas if d[:7] in ap_mes]
+        bal = {"datas": [d for d, _ in comps], "total_passivo": [_r(c["total_passivo"], 0) for _, c in comps],
+               "pl": [mensal["pl"][idx[d[:7]]] if d[:7] in idx else None for d, _ in comps]}
+        for grupo in ("ativo", "passivo"):
+            nomes = [k for k, _ in comps[0][1][grupo]] if comps else []
+            col = {k: [_r(dict(c[grupo]).get(k), 0) for _, c in comps] for k in nomes}
+            bal[grupo] = {k: v for k, v in col.items() if any(v)}
+        saida["balanco"] = bal
+    return saida
+
+
 # ---------------- histórico: acontecimentos do fundo mês a mês ----------------
 def _sem_acento(t):
     import unicodedata
@@ -1052,6 +1107,19 @@ def referencias_mercado():
 
 
 # ---------------- carteira: detalhe por imóvel ----------------
+def laudos_por_ano(vc_hist, nome):
+    """[[ano, valor do laudo, valorização %]] do imóvel nos informes anuais à CVM (ativo a valor contábil), pelo nome."""
+    if vc_hist is None or vc_hist.empty:
+        return []
+    out = []
+    for data, x in vc_hist.groupby("Data_Referencia"):
+        for r in x.itertuples():
+            if _mesmo_imovel(nome, _texto(r.Nome_Ativo)):
+                v = _num(pd.Series([r.Valor])).iloc[0]
+                z = _num(pd.Series([r.Percentual_Valorizacao_Desvalorizacao])).iloc[0]
+                out.append([data[:4], _r(v, 0), _r(z * 100, 2) if pd.notna(z) else None])
+                break
+    return out
 UFS = {"AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR",
        "SC", "SP", "SE", "TO"}
 ESTADOS = {"acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia": "BA", "ceara": "CE", "distrito federal": "DF",
@@ -1099,7 +1167,8 @@ def carteira_detalhe(imoveis, im, inq, cart):
             n = _norm(r.Nome_Imovel)
             if n not in nome_atual:
                 nome_atual[n] = next((nome_atual[v] for v in nome_atual if mesmo(v, n)), n)
-            hist.setdefault(nome_atual[n], []).append([data, _r(r.Percentual_Vacancia * 100, 2)])
+            hist.setdefault(nome_atual[n], []).append([data, _r(r.Percentual_Vacancia * 100, 2), _r(r.Percentual_Receitas_FII * 100, 2),
+                                                      _r(r.Percentual_Inadimplencia * 100, 2), _r(r.Area, 0)])
     for imv in imoveis:
         imv["cidade"], imv["uf"] = local_imovel(imv["endereco"])
         if not i_ult.empty:
@@ -1111,7 +1180,13 @@ def carteira_detalhe(imoveis, im, inq, cart):
             usados.add(par[0])
             imv["laudo"], imv["laudo_nome"] = _r(par[2], 0), par[1]
             imv["valorizacao"] = _r(par[3] * 100, 2) if pd.notna(par[3]) else None
-        imv["vac_hist"] = hist.get(nome_atual.get(_norm(imv["nome"]), _norm(imv["nome"])), [])
+        h = hist.get(nome_atual.get(_norm(imv["nome"]), _norm(imv["nome"])), [])
+        imv["vac_hist"] = [x[:2] for x in h]
+        # evolução do imóvel por trimestre (informe trimestral): vacância, % da receita do fundo, inadimplência e área
+        imv["hist"] = {"datas": [x[0] for x in h], "vacancia": [x[1] for x in h], "receita": [x[2] for x in h], "inadimplencia": [x[3] for x in h],
+                       "area": [x[4] for x in h]}
+        # laudo por ano (informe anual, ativo_valor_contabil), ligado pelo nome
+        imv["laudo_hist"] = laudos_por_ano(cart.get("valor"), imv["nome"])
     sem_par = [nome for j, (nome, _, _) in enumerate(laudos) if j not in usados]
     # outros imóveis e terrenos (último trimestral)
     todos = cart.get("todos")
@@ -1259,6 +1334,12 @@ def gerar():
         if fundo.get("acompanhado"):  # leitura mensal dos relatórios gerenciais, escrita com IA no chat (secoes/fiis/acompanhamento)
             from pipeline.fiis_resumos import carregar_acompanhamento
             fundo["acompanhamento"] = carregar_acompanhamento(ticker)
+            from pipeline.fiis_planilhas import carregar as carregar_planilha  # planilha de fundamentos da gestora (secoes/fiis/planilhas)
+            pl = carregar_planilha(ticker)
+            if pl:
+                (DIR_FUNDOS / "gestora").mkdir(parents=True, exist_ok=True)
+                (DIR_FUNDOS / "gestora" / f"{ticker}.json").write_text(json.dumps(pl, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                fundo["gestora"] = {k: pl.get(k) for k in ("gestora", "fonte", "arquivo", "data_base", "lido_em")}
         (DIR_FUNDOS / f"{ticker}.json").write_text(json.dumps(fundo, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
                                                    encoding="utf-8")
         exportar_fundo(fundo)
@@ -1306,11 +1387,7 @@ def gerar():
     ARQ_META.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     ARQ.write_text(json.dumps(saida, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     exportar_secao(saida)
-    try:  # demonstrações financeiras (PDFs auditados) só dos fundos acompanhados
-        from pipeline import fiis_dfs
-        falhas += [f"demonstrativos {x}" for x in fiis_dfs.gerar()]
-    except Exception as e:  # noqa: BLE001 — falha aqui não derruba a seção
-        falhas.append(sem_segredos(f"demonstrativos: {e!r}")[:200])
+    # demonstrativos: lidos do informe trimestral estruturado (demonstrativo_trimestral); a leitura dos PDFs anuais (fiis_dfs) foi desligada
     print(f"✅ fiis: {len(fundos)} fundos de tijolo; {len(falhas)} falha(s)")
     for f in falhas[:20]:
         print("   ⚠️", f)
@@ -1410,7 +1487,7 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
              "ntnb": ntnb, "acompanhado": ticker in ((cfg_setores or {}).get("acompanhados") or []), "setor_analise": {"setor": setor, "origem": origem_setor, "o_que_olhar": info_setor.get("o_que_olhar") or [],
                                              "analises": [x for x in info_setor.get("analises") or [] if x.get("ticker") == ticker],
                                              "limites_sinais": limites},
-             "indicadores_tri": ind_tri,
+             "indicadores_tri": ind_tri, "demonstrativo": demonstrativo_trimestral(res, ap_hist, mensal, renda),
  "mensal": mensal, "composicao": comp_fundo, "trimestral": tri,
              "imoveis": imoveis, "imoveis_data": ult_data, "setores_inquilinos": setores, "setores_data": setores_data, "carteira": carteira,
              "preco": {"valor": preco, "data": data_preco, "fonte": fonte_preco,
@@ -1487,7 +1564,7 @@ def exportar_fundo(f):
         if f.get("contratos") and f["contratos"]["vencimentos"]:
             pd.DataFrame(f["contratos"]["vencimentos"] + [["indexador " + k, v] for k, v in f["contratos"]["indexadores"]],
                          columns=["item", "%_receita"]).to_excel(w, sheet_name="Contratos", index=False)
-        pd.DataFrame(f["imoveis"]).drop(columns=["setores", "vac_hist"], errors="ignore").to_excel(w, sheet_name=f"Imóveis {f['imoveis_data']}"[:31], index=False)
+        pd.DataFrame(f["imoveis"]).drop(columns=["setores", "vac_hist", "hist", "laudo_hist"], errors="ignore").to_excel(w, sheet_name=f"Imóveis {f['imoveis_data']}"[:31], index=False)
         pd.DataFrame(f["setores_inquilinos"], columns=["setor", "%_receita"]).to_excel(w, sheet_name="Locatários por setor", index=False)
         pd.DataFrame(f["rendimentos"], columns=["data_com_ou_ex", "rendimento_por_cota", "fonte", "pagamento"]).to_excel(
             w, sheet_name="Rendimentos", index=False)

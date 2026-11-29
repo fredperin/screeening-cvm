@@ -1,0 +1,44 @@
+{
+  "_sobre": "Como ler a planilha de fundamentos de cada gestora (skill fiis, guia em .claude/skills/fiis/planilhas.md). Cada fundo aponta para um layout; cada bloco da planilha é achado pelo começo do título (linha com '>' na coluna A), não pela posição, para aguentar linhas novas. Unidade: R$, R$/m2, m2, fracao (0,94 = 94%) ou numero.",
+  "fundos": {
+    "VISC11": {"layout": "vinci_shoppings", "gestora": "Vinci Real Estate", "ri": "Planilha de fundamentos (RI do fundo)"}
+  },
+  "layouts": {
+    "vinci_shoppings": {
+      "capa": {"aba": "Capa", "cabecalho": "ABL Total", "colunas": {"nome": 1, "abl_total": 3, "participacao": 4, "abl_propria": 5, "local": 6, "administradora": 7, "pct_noi": 8}},
+      "resultado": {"aba": "Resultado do Fundo", "titulo": "Resultado do Fundo"},
+      "noi_portfolio": {"caixa": "NOI Portfólio - Regime Caixa", "competencia": "NOI Portfólio - Competência"},
+      "ativos": {
+        "Abertura NOI": [
+          ["Participação", "participacao", "fracao", "Participação do fundo no fim do período"],
+          ["NOI Caixa referentes", "noi_caixa", "R$", "NOI caixa (100% do ativo)"],
+          ["NOI/m² - Caixa", "noi_m2_caixa", "R$/m2", "NOI caixa por m²"],
+          ["NOI Competência referentes", "noi_competencia", "R$", "NOI competência (100% do ativo)"],
+          ["NOI/m² - Competência", "noi_m2_competencia", "R$/m2", "NOI competência por m²"],
+          ["Receita Total + Resultado Estacionamento", "receita_total_estac", "R$", "Receita total + resultado do estacionamento (100% do ativo)"],
+          ["Receita Total referentes", "receita_total", "R$", "Receita total (100% do ativo)"],
+          ["Receita de Locação referentes", "receita_locacao", "R$", "Receita de locação (100% do ativo)"],
+          ["Receita de Locação / m²", "receita_locacao_m2", "R$/m2", "Receita de locação por m²"],
+          ["Aluguel Mínimo", "aluguel_minimo", "R$", "Aluguel mínimo (100% do ativo)"],
+          ["Aluguel Variavel", "aluguel_variavel", "R$", "Aluguel variável (100% do ativo)"],
+          ["Resultado Estacionamento", "estacionamento", "R$", "Resultado do estacionamento (100% do ativo)"],
+          ["Custo Total", "custo_total", "R$", "Custo total (100% do ativo)"]
+        ],
+        "Indicadores Operacionais": [
+          ["ABL Total", "abl_total", "m2", "ABL total no fim do período"],
+          ["ABL Própria", "abl_propria", "m2", "ABL própria no fim do período"],
+          ["Vendas Totais referentes", "vendas", "R$", "Vendas totais dos lojistas (100% do ativo)"],
+          ["Vendas Totais / m²", "vendas_m2", "R$/m2", "Vendas por m²"],
+          ["Fluxo de Veículos", "fluxo_veiculos", "fracao", "Fluxo de veículos (variação)"],
+          ["Vendas nas mesmas lojas", "sss", "fracao", "Vendas nas mesmas lojas (SSS)"],
+          ["Aluguel nas mesmas lojas", "ssr", "fracao", "Aluguel nas mesmas lojas (SSR)"],
+          ["Desconto Comp", "desconto", "fracao", "Desconto concedido (% da receita)"],
+          ["Inadimplência Líquida", "inadimplencia", "fracao", "Inadimplência líquida média"],
+          ["Taxa de Ocupação", "ocupacao", "fracao", "Taxa de ocupação no fim do período"],
+          ["Custo de Ocupação", "custo_ocupacao", "fracao", "Custo de ocupação (% das vendas)"]
+        ]
+      },
+      "laudos": {"aba": "Laudos de Avaliação", "blocos": [["Participação", "participacao"], ["Laudos referentes", "laudo"]]}
+    }
+  }
+}

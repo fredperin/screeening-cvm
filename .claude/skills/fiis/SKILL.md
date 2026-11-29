@@ -138,6 +138,35 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   linhas de cobertura, linha do recorrente por cota e gráfico do resultado por origem × rendimentos declarados. HGLG11: 0,93x (venda de imóveis
   R$ 44,5 mi em 4 trimestres). Camadas seguintes: não recorrentes dos relatórios gerenciais (multa, RMG, atrasados) com valor no Acompanhamento;
   reserva acumulada.
+- **Decisão para o futuro (2026-11-29):** as seções Indicadores, Carteira e Demonstrativos dos fundos acompanhados passam a ser alimentadas
+  pelas **planilhas de fundamentos divulgadas pela gestora** (RI). Carteira = misto: planilha da gestora + informes da CVM, usando o que cada
+  um tem de melhor. HGLG11 não divulga planilha; protótipo feito com o **VISC11** (Vinci, set/26), que entrou nos acompanhados (setor Shoppings).
+  Guia completo em `.claude/skills/fiis/planilhas.md`: leitor `pipeline/fiis_planilhas.py` + layout por gestora em `secoes/fiis/planilhas/layouts.json`
+  → JSON versionado `secoes/fiis/planilhas/{TICKER}.json` → `site/dados/fiis/gestora/{TICKER}.json`; telas "Da gestora" em Indicadores e Carteira
+  e "Resultado gerencial" em Demonstrativos. Números iguais aos da planilha; fonte e data-base no quadro e no ⓘ `fii_gestora`.
+- **Reorganização das abas (2026-11-29, pedido do usuário: "páginas poluídas")** — estrutura mantida, conteúdo enxuto:
+  Resumo = tabela de 8 indicadores (P/VP, DY, spread, cap rate implícito, recorrente ÷ rendimento, vacância, vencendo 12m, dívida ÷ ativo) +
+  sinais (evolução saiu; dispersão do setor foi para a Valuation). Indicadores = Financeiros × Operacionais, cada um com UMA tabela
+  (hoje · 12 meses atrás · faixa de 5 anos · mediana do setor) e até 4 gráficos; a planilha da gestora entra nas linhas (ocupação, SSR, SSS,
+  custo de ocupação), sem aba "Da gestora". DY sobre o valor patrimonial fica (pedido do usuário). Carteira = Visão geral (quadro de hoje,
+  imóveis e área, vacância e inadimplência, 10 maiores, vencimentos) × Ativos (uma linha por imóvel — da gestora quando houver planilha, com a
+  da CVM em "detalhes"). **Clique no ativo abre a página do ativo** (pedido de 2026-11-29), com botão de voltar: na planilha da gestora,
+  financeiro de 12 meses × 12 meses anteriores (receita, locação, aluguel mínimo e variável, estacionamento, custo, NOI caixa e competência,
+  vendas; e na participação), por m², operacional (ocupação, SSS, SSR, inadimplência, desconto, custo de ocupação, fluxo de veículos), gráficos
+  e laudo por ano com cap rate do laudo; pela CVM (todos os fundos), `imoveis[].hist` (vacância, % da receita, inadimplência e área por
+  trimestre) e `laudo_hist` (laudo e valorização por ano, `laudos_por_ano`), com receita estimada do imóvel = % da receita × receita do trimestre.
+  Fundos com planilha da gestora: a Visão geral abre com a **carteira total** (pedido de 2026-11-29): receita, aluguel, estacionamento, custo,
+  NOI caixa e competência e vendas de 12 meses × 12 anteriores (linha "Total" da planilha, já na participação), receita de locação/m², NOI/m²,
+  vendas/m², ocupação, SSR e SSS (ano contra ano), inadimplência, custo de ocupação e cap rate do laudo da carteira; gráficos de NOI 12m e
+  NOI/m², receita/m² e SSR × IPCA, ocupação e inadimplência. Depois, a parte "Pelos informes à CVM".
+  Vencimento dos contratos na Visão geral agrupado por ano (faixas de 3 meses somadas pelo ano em que terminam; último ano "até mês" e
+  "mês/aa em diante"). Valuation = **sempre nominal** (pedido do usuário), tabela de 6 linhas com o
+  IPCA esperado do Focus; gráfico, sensibilidade e dispersão do setor. Demonstrativos = **informe trimestral estruturado da CVM**
+  (`demonstrativo_trimestral` → `demonstrativo` no JSON do fundo, 126 fundos): resultado pelo caixa e por competência linha a linha, visões
+  trimestral/12 meses/anual, por cota, balanço resumido do informe mensal; a leitura dos PDFs anuais (`fiis_dfs`) foi desligada. Documentos =
+  filtro de ano e mês de entrega. Acompanhamento padronizado fica para depois (usuário vai estruturar).
+- **Rendimentos oficiais:** os avisos estruturados do Fundos.NET passam a ser lidos desde 2016 (`INICIO_AVISOS`), 700 por execução, dos mais
+  recentes para os antigos (10.550 avisos ativos; 1.653 já em cache em 29/11/2026); a Yahoo só antes do primeiro aviso lido.
 - Fonte alternativa para gestor, auditor e custodiante: cadastro de fundos da CVM (`dados/FI/CAD/DADOS/registro_fundo_classe.zip`;
   gestor em `registro_fundo`, auditor e custodiante em `registro_classe`); gestor só em 107 de 123 classes, por isso ficou o informe anual.
 - Dados novos do trimestral da CVM no pipeline: `resultado_contabil_financeiro` (receita de aluguel, resultado, rendimentos declarados — estes vêm
@@ -146,6 +175,25 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   imóveis prontos < 75% dos imóveis, receita ≤ 0, cap rate fora de 3–25% ou R$/m² fora de 200–30.000 (33 fundos em 28/11/2026).
 
 ## Pendentes da seção
+- Repasse da inflação (proposto em 2026-11-29, usuário disse "agora não"): quadro na Valuation com rendimento ordinário por cota (mediana
+  mensal de 12m) e resultado recorrente por cota deflacionados pelo IPCA, receita dos mesmos imóveis (% da receita por imóvel × receita do
+  trimestre, mesma área) e indexadores; botão "crescimento real observado". Teste HGLG11: rendimento ordinário +7,7% (2022→hoje) × IPCA +19%
+  (repasse ~40%, ~−2,4% real ao ano); receita por m² +57% × IPCA +36% (1T21→3T26).
+- Receita dos mesmos imóveis (SSR aproximado pela CVM: % da receita por imóvel × receita do trimestre, mesmo imóvel e mesma área ano contra
+  ano): o usuário quer olhar com calma (2026-11-29).
+- (feito em 2026-11-29, ver acima) Rendimentos oficiais desde 2017: os avisos estruturados "Rendimentos e Amortizações" do Fundos.NET existem desde 2017 (HGLG11: 129) e já
+  estão na lista de documentos; hoje só os últimos `MESES_AVISOS = 14` meses são lidos e o resto vem da Yahoo. Proposto ler todos, uma vez,
+  com cache (carga espalhada por execuções, como `historico_documentos`), e aposentar a Yahoo nos rendimentos.
+- Valuation de FIIs (discutido em 2026-11-29): base = resultado recorrente pelo caixa (equivalente ao FFO), não lucro contábil (inclui
+  reavaliação a valor justo) nem só o distribuído; somar ou descontar a reserva por cota; triangular com valor patrimonial/cap rate implícito
+  × laudo e custo de reposição, e com spread sobre a NTN-B.
+- Universo: fundos de tijolo negociados na B3 ficam fora por erro no informe mensal (campo `Mercado_Negociacao_Bolsa` = N e/ou ISIN
+  incompleto). Caso FATN11 (BRC Renda Corporativa, CNPJ 30.567.216/0001-02): bolsa = N desde nov/2024 e ISIN `BRFATNCTF` desde 2025.
+  Outros candidatos a conferir: GZIT11, BROF11, TOPP11, RBRK11, PDBM11, ERPA11, BPML11, RENV11, IBBP11, GSFI11, MCLO11. Proposta (usuário
+  disse "agora não" em 2026-11-29): COTAHIST como prova de negociação; ISIN pelas 4 letras só se único; aviso na página; mostrar a lista e
+  o efeito nas medianas antes de publicar.
+- Checagem automática no informe trimestral: aluguel zerado e "venda de imóveis" no lugar (VISC11 1T26) → aviso, para a cobertura recorrente
+  pela CVM não sair distorcida (número continua o da fonte).
 - Saúde do dividendo, camadas 2 e 3: não recorrentes com valor pelos relatórios gerenciais (fundos acompanhados) e reserva acumulada; repasse da inflação por setor na Valuation.
 - Resumo: rever os limites dos sinais por setor a cada análise de setor (hoje só logística tem limites próprios).
 - `checar_fundo` não marca a vacância invertida quando os imóveis vêm sem % da receita (XPML11: 91,8% em 1T26 e 3T26, 4–5% nos outros):

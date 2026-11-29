@@ -1,10 +1,12 @@
 {
   "_sobre": "Setor de análise de cada FII e o que olhar em cada setor (mantido pela skill fiis). O pipeline/fiis.py copia para a página do fundo. Fundo sem atribuição usa o segmento da CVM pela tabela segmento_cvm. A abordagem completa de cada setor fica em .claude/skills/fiis/setores/{arquivo}.md.",
   "acompanhados": [
-    "HGLG11"
+    "HGLG11",
+    "VISC11"
   ],
   "atribuicoes": {
-    "HGLG11": "Logística"
+    "HGLG11": "Logística",
+    "VISC11": "Shoppings"
   },
   "segmento_cvm": {
     "Logística": "Logística",
