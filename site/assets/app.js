@@ -1134,10 +1134,12 @@ async function paginaFii(id) {
           fatos relevantes, comunicados e assembleias com resumo por IA) é feito só para os fundos monitorados.`, "fii_acompanhamento")}</div>`;
         return;
       }
+      const A = f.acompanhamento || {}, mesesA = Object.keys(A).sort();
       const hoje = new Date(), anoH = hoje.getFullYear(), mesH = hoje.getMonth() + 1;
-      const periodos = (tam) => {  // janelas que terminam em mês múltiplo de tam, da atual para trás
+      const primeiroAno = Number((mesesA[0] || `${anoH}`).slice(0, 4));
+      const periodos = (tam) => {  // janelas que terminam em mês múltiplo de tam, da atual para trás, até o primeiro mês resumido
         const out = []; let fimAno = anoH, fimMes = Math.ceil(mesH / tam) * tam;
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 80 && fimAno >= primeiroAno; i++) {
           let iniMes = fimMes - tam + 1, iniAno = fimAno; if (iniMes < 1) { iniMes += 12; iniAno -= 1; }
           const ini = `${iniAno}-${String(iniMes).padStart(2, "0")}`, fim = `${fimAno}-${String(fimMes).padStart(2, "0")}`;
           const rot = tam === 3 ? `${fimMes / 3}º tri ${fimAno}` : tam === 6 ? `${fimMes / 6}º sem ${fimAno}` : `${fimAno}`;
@@ -1153,10 +1155,26 @@ async function paginaFii(id) {
         const p = ps[Number(sel.value) || 0] || ps[0];
         const docs = docsAtivos.filter((d) => DOC_ACOMP_FII.some(([, re]) => re.test(textoDoc(d))) && refDoc(d) >= p.ini && refDoc(d) <= p.fim);
         const porMesDoc = {}; docs.forEach((d) => (porMesDoc[refDoc(d)] = porMesDoc[refDoc(d)] || []).push(d));
+        const meses = mesesA.filter((m) => m >= p.ini && m <= p.fim).reverse();
+        const docRel = (m) => (A[m].doc ? `<a href="https://fnet.bmfbovespa.com.br/fnet/publico/exibirDocumento?id=${A[m].doc}" target="_blank" rel="noopener">relatório</a>` : "");
+        const bloco = (chave, titulo) => {
+          const itens = meses.filter((m) => (A[m][chave] || []).length);
+          return `<div class="painel" data-info="fii_acompanhamento"><h2>${titulo}</h2><div class="rolagem" style="max-height:520px">${itens.length
+            ? itens.map((m) => `<div style="margin-bottom:8px"><b>${mesBR(`${m}-01`)}</b><ul style="margin:2px 0 0 16px;padding:0;white-space:normal">${A[m][chave]
+              .map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`).join("")
+            : '<p class="sub">Nada registrado no período.</p>'}</div></div>`;
+        };
+        const semTexto = meses.filter((m) => A[m].sem_texto);
         document.getElementById("acomp-conteudo").innerHTML = `
-          <div class="painel largo" data-info="fii_acompanhamento"><h2>Principais acontecimentos · ${esc(p.rot)}</h2>
-            <p class="sub">Resumo por IA ainda não gerado. Quando implantado, junta a leitura de cada mês do período (${p.ini.split("-").reverse().join("/")} a ${p.fim.split("-").reverse().join("/")}).</p></div>
-          <div class="painel largo" data-info="fii_acompanhamento"><h2>Documentos lidos no período · ${docs.length}</h2><div class="rolagem">${docs.length ? tabela(
+          <div class="painel largo" data-info="fii_acompanhamento"><h2>Leitura dos relatórios gerenciais · ${esc(p.rot)}</h2>
+            ${meses.length ? `<p class="sub">${meses.length} relatório(s) do período (${p.ini.split("-").reverse().join("/")} a ${p.fim.split("-").reverse().join("/")}), resumidos por IA a partir do texto do documento.
+              Fatos (números e acontecimentos informados) separados dos comentários e projeções do gestor.${semTexto.length ? ` Sem texto legível (PDF só com imagem): ${semTexto.map((m) => mesBR(`${m}-01`)).join(", ")}.` : ""}</p>
+            <div class="rolagem">${tabela([["Mês"], ["Indicadores informados no relatório", true], ["Documento"]], meses.map((m) => `<tr><td>${mesBR(`${m}-01`)}</td>
+              <td style="text-align:left;white-space:normal">${esc(A[m].indicadores || "—")}</td><td>${docRel(m)}</td></tr>`))}</div>`
+            : '<p class="sub">Nenhum relatório gerencial resumido neste período.</p>'}</div>
+          ${meses.length ? bloco("rendimentos", "Rendimentos e resultado") + bloco("locacoes", "Locações e contratos") + bloco("outros_fatos", "Outros fatos")
+            + bloco("gestor", "Comentários e projeções do gestor") : ""}
+          <div class="painel largo" data-info="fii_acompanhamento"><h2>Documentos do período · ${docs.length}</h2><div class="rolagem">${docs.length ? tabela(
             [["Mês de referência"], ["Tipo", true], ["Documento", true], ["Entrega"]],
             Object.keys(porMesDoc).sort().reverse().flatMap((m) => porMesDoc[m].map((d) => `<tr><td>${mesBR(`${m}-01`)}</td>
               <td style="text-align:left" class="sub">${(DOC_ACOMP_FII.find(([, re]) => re.test(textoDoc(d))) || [""])[0]}</td>
@@ -1178,7 +1196,7 @@ async function paginaFii(id) {
       const anos = [...new Set(H.map((e) => e.mes.slice(0, 4)))].sort().reverse();
       const PERIODOS = [["ano", "Ano inteiro", 1, 12], ["t1", "1º tri", 1, 3], ["t2", "2º tri", 4, 6], ["t3", "3º tri", 7, 9], ["t4", "4º tri", 10, 12],
         ["s1", "1º sem", 1, 6], ["s2", "2º sem", 7, 12]];
-      const GRUPOS = [["todos", "Todos"], ["Imóveis", "Imóveis"], ["Cotas", "Cotas"], ["Gestão e governança", "Gestão e governança"], ["Comunicação", "Fatos relevantes"]];
+      const GRUPOS = [["todos", "Todos"], ["Imóveis", "Imóveis"], ["Cotas", "Cotas"], ["Gestão e governança", "Gestão e governança"], ["Comunicação", "Fatos e comunicados"]];
       const COR_GRUPO = { "Imóveis": "var(--azul)", "Cotas": "var(--verde)", "Gestão e governança": "var(--ambar)", "Comunicação": "var(--roxo)" };
       let ano = anos[0], periodo = "ano", grupo = "todos";
       const mesLongo = (m) => `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`;
@@ -1196,6 +1214,7 @@ async function paginaFii(id) {
             <td style="text-align:left;white-space:nowrap;vertical-align:top"><span style="border-left:3px solid ${COR_GRUPO[e.grupo] || "var(--borda)"};padding-left:6px">${esc(e.tipo)}</span></td>
             <td style="text-align:left;white-space:normal">${e.doc ? `<a href="https://fnet.bmfbovespa.com.br/fnet/publico/exibirDocumento?id=${e.doc}" target="_blank" rel="noopener">${esc(e.titulo)}</a>` : `<b>${esc(e.titulo)}</b>`}
               ${e.data ? `<span class="sub"> · ${dataBR(e.data)}</span>` : ""}
+              ${e.resumo ? `<div style="white-space:normal;margin-top:2px">${esc(e.resumo)}</div>` : e.resumo === null ? '<div class="sub">resumo ainda não feito</div>' : ""}
               ${e.detalhe ? `<div class="sub">${esc(e.detalhe)}</div>` : ""}
               ${e.ref ? `<div class="sub">↳ ligado a ${mesLongo(e.ref.mes)}: ${esc(e.ref.texto)}</div>` : ""}</td>
             <td style="text-align:left;white-space:nowrap;vertical-align:top" class="sub">${esc(e.fonte)}</td></tr>`))}`).join("")
@@ -1210,7 +1229,7 @@ async function paginaFii(id) {
         <div class="rolagem rolagem-y" id="hist-lista" style="max-height:75vh"></div>
         <div class="nota">Cada acontecimento aparece no mês em que aconteceu; quando se liga a outro anterior (encerramento de oferta, investimento em imóvel
           comprado antes), a linha "ligado a" aponta o mês de origem. Aquisições vêm do informe trimestral (o mês é o fim do trimestre); vendas têm a data exata.
-          Fatos relevantes e assembleias ainda sem resumo: a leitura por IA virá depois.</div></div></div>`;
+          Nos fundos acompanhados, cada documento traz um resumo do que está escrito (feito com IA a partir do documento oficial; o link abre o original).</div></div></div>`;
       document.getElementById("ano-hist").addEventListener("change", (ev) => { ano = ev.target.value; desenhar(); });
       aoEscolher("per-hist-sel", (k) => { periodo = k; desenhar(); });
       aoEscolher("grp-hist", (k) => { grupo = k; desenhar(); });

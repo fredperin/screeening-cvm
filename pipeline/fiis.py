@@ -664,6 +664,7 @@ def _ev(mes, grupo, tipo, titulo, detalhe="", fonte="", data=None, doc=None, ref
 
 DOC_EVENTOS = [  # (regex sobre "categoria tipo", grupo, tipo do acontecimento)
     (r"^fato relevante", "Comunicação", "Fato relevante"),
+    (r"^comunicado", "Comunicação", "Comunicado ao mercado"),
     (r"^assembleia.*\bago\b", "Gestão e governança", "Assembleia ordinária (AGO)"),
     (r"^assembleia", "Gestão e governança", "Assembleia extraordinária (AGE)"),
     (r"^regulamento|altera[cç][aã]o do regulamento", "Gestão e governança", "Alteração do regulamento"),
@@ -680,6 +681,8 @@ def historico_fundo(cnpj, fundo, h, comp):
     relacionadas, gestor e política de remuneração) e mensal (cotas, amortizações, administrador, nome e segmento) da CVM, e os documentos
     do Fundos.NET (fatos relevantes, assembleias, regulamento, emissões e ofertas)."""
     import re
+    from pipeline.fiis_resumos import carregar as carregar_resumos
+    resumos = carregar_resumos(fundo["cadastro"]["ticker"])
     ev = []
     F_TRI, F_ANUAL, F_MENSAL, F_FNET = "CVM — informe trimestral", "CVM — informe anual", "CVM — informe mensal", "Fundos.NET"
 
@@ -820,7 +823,15 @@ def historico_fundo(cnpj, fundo, h, comp):
                     inicios.append(data)
                 elif tipo == "Encerramento de oferta de cotas" and inicios:
                     ref = {"mes": inicios[-1][:7], "texto": f"oferta iniciada em {inicios[-1][8:10]}/{inicios[-1][5:7]}/{inicios[-1][:4]}"}
-                ev.append(_ev(data[:7], grupo, tipo, doc.get("tipo") or doc.get("categoria"), doc.get("assunto") or "", F_FNET, data=data, doc=doc["id"], ref=ref))
+                e = _ev(data[:7], grupo, tipo, doc.get("tipo") or doc.get("categoria"), doc.get("assunto") or "", F_FNET, data=data, doc=doc["id"], ref=ref)
+                r = resumos.get(str(doc["id"]))
+                if r:  # resumo escrito com IA no chat (secoes/fiis/resumos/{TICKER}.json)
+                    e["resumo"] = r.get("resumo")
+                    if r.get("titulo"):
+                        e["titulo"] = r["titulo"]
+                elif fundo.get("acompanhado"):
+                    e["resumo"] = None  # acompanhado e ainda sem resumo: o site avisa
+                ev.append(e)
                 break
 
     for e in ev:
@@ -1067,6 +1078,9 @@ def gerar():
             continue
         fundo["documentos"] = documentos.get(cnpj) or []
         fundo["historico"] = historico_fundo(cnpj, fundo, {k: v.get(cnpj) for k, v in hist_cvm.items()}, comp_por[cnpj])
+        if fundo.get("acompanhado"):  # leitura mensal dos relatórios gerenciais, escrita com IA no chat (secoes/fiis/acompanhamento)
+            from pipeline.fiis_resumos import carregar_acompanhamento
+            fundo["acompanhamento"] = carregar_acompanhamento(ticker)
         (DIR_FUNDOS / f"{ticker}.json").write_text(json.dumps(fundo, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
                                                    encoding="utf-8")
         exportar_fundo(fundo)

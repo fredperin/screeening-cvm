@@ -98,6 +98,14 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   aplicados por regras no pipeline (sem custo de API); cada demonstração conferida contra os totais do PDF. Tudo em
   `.claude/skills/fiis/demonstrativos.md` (linhas resumidas, conferências, como mapear layout novo, layouts conhecidos). Tela com
   `tabelaDF` (mesma das ações/bancos), últimos 4 anos e seletor "Até"; alavancagem mensal da CVM para todos os fundos.
+- **Resumos por IA (2026-11-28, opção A: escritos no chat, custo zero):** guia completo em `.claude/skills/fiis/resumos.md`.
+  Histórico: cada fato relevante, comunicado, assembleia, regulamento e oferta desde 2016 tem resumo em `secoes/fiis/resumos/{TICKER}.json`
+  (HGLG11: 311 documentos); o pipeline junta ao acontecimento (`resumo`), e documento de fundo acompanhado sem resumo mostra "resumo ainda
+  não feito". Acompanhamento: um resumo por relatório gerencial mensal desde jan/2022 em `secoes/fiis/acompanhamento/{TICKER}.json`
+  (`meses` → `doc`, `indicadores`, `rendimentos`, `locacoes`, `outros_fatos`, `gestor`, `sem_texto`), com ênfase em rendimentos,
+  movimentos de locação e mudanças de contrato, fatos separados dos comentários e projeções do gestor; o pipeline grava em `acompanhamento`
+  no JSON do fundo e a tela junta os meses do trimestre, semestre ou ano. HGLG11: 58 meses (jan/22–out/26); ago–out/24 e dez/24–abr/25
+  são PDFs só com imagem (marcados `sem_texto`, só com o resultado por cota do gráfico).
 - Fonte alternativa para gestor, auditor e custodiante: cadastro de fundos da CVM (`dados/FI/CAD/DADOS/registro_fundo_classe.zip`;
   gestor em `registro_fundo`, auditor e custodiante em `registro_classe`); gestor só em 107 de 123 classes, por isso ficou o informe anual.
 - Dados novos do trimestral da CVM no pipeline: `resultado_contabil_financeiro` (receita de aluguel, resultado, rendimentos declarados — estes vêm
@@ -106,15 +114,15 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   imóveis prontos < 75% dos imóveis, receita ≤ 0, cap rate fora de 3–25% ou R$/m² fora de 200–30.000 (33 fundos em 28/11/2026).
 
 ## Pendentes da seção
-- Preencher, uma a uma, as seções da página do fundo: Resumo (definir conteúdo); Acompanhamento (resumos por IA por mês, guardados no JSON
-  do fundo); Histórico (classificar acontecimentos: aquisição, venda, gestão, taxas, emissões; usar também `aquisicao_imovel`/`alienacao_imovel`
+- Preencher, uma a uma, as seções da página do fundo: Resumo (definir conteúdo; proposta de 4 blocos aguardando o usuário); Acompanhamento
+  (manter em dia a cada novo relatório; ler os 8 relatórios só em imagem de ago/24–abr/25 — precisa de OCR ou de renderizar a página para a IA
+  ler; instalar `pymupdf` foi bloqueado, pedir ao usuário); Histórico (classificar acontecimentos: aquisição, venda, gestão, taxas, emissões; usar também `aquisicao_imovel`/`alienacao_imovel`
   do trimestral da CVM; carregar documentos mais antigos que os 300 iniciais); Informações (gestor e taxa de performance pelo regulamento);
   Indicadores (SSR, vacância financeira e os próprios de cada setor, pelos relatórios gerenciais; IFIX: pesquisar fonte); Carteira (concentração por locatário e mês de reajuste, pelos relatórios);
   Demonstrativos (UDM da DRE pelo informe trimestral; prazo e custo das dívidas pelas notas explicativas; mapear o layout de cada novo fundo acompanhado).
 - Rever a faixa do cap rate de logística (mediana 13,2% em 28/11/2026 parece alta) na análise do HGLG11.
 - Varredura de aprofundamento (pedida em 2026-11-28): cap rate, valor por m², alavancagem, prazo e indexador dos contratos,
   concentração de locatários, histórico de P/VP e DY, spread DY − NTN-B no tempo, retorno total, comparação com o IFIX.
-- Resumos de relatórios gerenciais por IA (no fim).
 
 ## Modo manutenção
 1. Ler os arquivos acima antes de propor; apontar problemas e sugerir antes de executar algo grande.

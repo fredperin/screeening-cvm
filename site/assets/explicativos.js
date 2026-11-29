@@ -1112,9 +1112,13 @@ window.EXPLICATIVOS = {
   },
   fii_acompanhamento: {
     titulo: "Acompanhamento",
-    html: `<p>Só para os fundos monitorados. Lê os relatórios gerenciais, fatos relevantes, comunicados e assembleias de cada mês e resume os principais
-      acontecimentos com IA. A visão trimestral junta os 3 meses do período; a semestral, os 6; a anual, os 12.</p>
-      <p>O mês de cada documento é o de referência informado no Fundos.NET (ou, sem ele, o da entrega).</p>`,
+    html: `<p>Só para os fundos monitorados. Resumo de cada relatório gerencial mensal (desde jan/2022), escrito com IA a partir do texto oficial do
+      documento no Fundos.NET, em quatro partes: rendimentos e resultado; locações e contratos (entradas, saídas, renovações, revisionais); outros fatos
+      (compras, vendas, obras, emissões, dívida, assembleias); e comentários e projeções do gestor, separados dos fatos.</p>
+      <p>Os números são os informados pelo gestor no relatório (por cota, regime caixa), não cálculos do site. A visão trimestral junta os 3 meses do
+      período; a semestral, os 6; a anual, os 12. Relatórios publicados só como imagem (sem texto legível) ficam sinalizados.</p>
+      <p>O mês de cada documento é o de referência informado no Fundos.NET (ou, sem ele, o da entrega). Fatos relevantes, comunicados e assembleias
+      estão resumidos na aba Histórico.</p>`,
   },
   fii_historico: {
     titulo: "Histórico",
