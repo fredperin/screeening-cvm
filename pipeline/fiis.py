@@ -522,8 +522,33 @@ def renda_trimestral(res):
                       "resultado": _r(tri_res, 0), "distribuido": _r(decl_tri, 0),
                       "despesas": _r(-v("Total_Receitas_Despesas_Contabil"), 0) if pd.notna(v("Total_Receitas_Despesas_Contabil")) else None,
                       "reavaliacao": _r(v("Ajuste_Justo_Investimento_Contabil"), 0),
-                      "payout_semestre": _r(payout * 100, 1) if segundo and pd.notna(payout) else None})
+                      "payout_semestre": _r(payout * 100, 1) if segundo and pd.notna(payout) else None,
+                      **resultado_por_origem(v, tri_res)})
     return saida
+
+
+def resultado_por_origem(v, total):
+    """Resultado do trimestre pelo caixa separado por origem (grupos do informe trimestral) e o resultado recorrente (cálculo do site):
+    total − venda de imóveis (receita − custo, inclusive imóveis em estoque) − venda de títulos e cotas − ajustes a valor justo.
+    `outros_resultado` fecha a conta com o total informado (derivativos e o que não couber nos grupos)."""
+    if total is None or pd.isna(total):
+        return {}
+    z = lambda k: float(v(k)) if pd.notna(v(k)) else 0.0  # noqa: E731
+    aluguel = z("Receita_Aluguel_Investimento_Financeiro")
+    venda_inv = z("Receita_Venda_Investimento_Financeiro") + z("Custo_Investimento_Financeiro")
+    ajuste = z("Ajuste_Justo_Investimento_Financeiro") + z("Ajuste_Justo_TVM_Financeiro") + z("Ajuste_Justo_Aplicacao_Financeiro")
+    partes = {
+        "venda_imoveis": venda_inv + z("Resultado_Liquido_Estoque_Financeiro"),
+        "outras_imoveis": z("Resultado_Liquido_Renda_Investimento_Financeiro") - aluguel - venda_inv - z("Ajuste_Justo_Investimento_Financeiro"),
+        "venda_tvm": z("Resultado_Venda_TVM_Financeiro"),
+        "tvm_outros": z("Resultado_Liquido_TVM_Financeiro") - z("Resultado_Venda_TVM_Financeiro") - z("Ajuste_Justo_TVM_Financeiro"),
+        "liquidez": z("Resultado_Liquido_Recurso_Liquidez_Financeiro") - z("Ajuste_Justo_Aplicacao_Financeiro"),
+        "ajuste_valor": ajuste,
+        "despesas_caixa": z("Total_Receitas_Despesas_Financeiro"),
+    }
+    partes["outros_resultado"] = total - aluguel - sum(partes.values())
+    partes["recorrente"] = total - partes["venda_imoveis"] - partes["venda_tvm"] - ajuste
+    return {k: _r(x, 0) for k, x in partes.items()}
 
 
 def _faixa(col):
@@ -614,7 +639,8 @@ def precificacao(comp, preco, cotas, renda, area):
 
 
 VENC_12M = ("Ate_3Meses", "3a6Meses", "6a9Meses", "9a12Meses")  # faixas de vencimento dos contratos até 12 meses
-CAMPOS_TRI = ("pvp", "dy12", "spread", "cap_implicito", "cobertura", "vencendo_12m", "divida_ativo", "passivo_ativo", "vacancia")
+CAMPOS_TRI = ("pvp", "dy12", "spread", "cap_implicito", "cobertura", "cobertura_recorrente", "vencendo_12m", "divida_ativo", "passivo_ativo",
+              "vacancia")
 FIM_TRIMESTRE = {"03": "31", "06": "30", "09": "30", "12": "31"}
 MIN_FUNDOS_MEDIANA = 3      # mediana do setor num trimestre só com ao menos 3 fundos com o número
 
@@ -685,6 +711,10 @@ def indicadores_trimestrais(renda, tri, ap, mensal, cpl, cotacao, rendimentos, n
         if len(ult4) == 4 and all(x["resultado"] is not None and x["distribuido"] is not None for x in ult4):
             dist = sum(x["distribuido"] for x in ult4)
             cob = sum(x["resultado"] for x in ult4) / dist if dist > 0 else None
+        cob_rec = None  # resultado recorrente ÷ rendimentos declarados nos 4 trimestres
+        if len(ult4) == 4 and all(x.get("recorrente") is not None and x["distribuido"] is not None for x in ult4):
+            dist = sum(x["distribuido"] for x in ult4)
+            cob_rec = sum(x["recorrente"] for x in ult4) / dist if dist > 0 else None
         venc = None
         r = cpl_por.get(q)
         if r is not None:
@@ -693,7 +723,8 @@ def indicadores_trimestrais(renda, tri, ap, mensal, cpl, cotacao, rendimentos, n
             tem = any(pd.notna(_num(pd.Series([r.get(c)])).iloc[0]) and _num(pd.Series([r.get(c)])).iloc[0] > 0 for c in todas)
             venc = sum(v for v in vals if pd.notna(v)) * 100 if tem else None
         valores = {"pvp": preco / vp if preco and vp else None, "dy12": dy, "spread": dy - ntnb if dy is not None and ntnb is not None else None,
-                   "cap_implicito": pi["cap_implicito"] if pi and pi["cap_valido"] else None, "cobertura": cob, "vencendo_12m": venc,
+                   "cap_implicito": pi["cap_implicito"] if pi and pi["cap_valido"] else None, "cobertura": cob, "cobertura_recorrente": cob_rec,
+                   "vencendo_12m": venc,
                    "divida_ativo": da, "passivo_ativo": pa, "vacancia": (tri_por.get(q) or {}).get("vacancia_fisica")}
         fim = f"{q[:8]}{FIM_TRIMESTRE[m]}"  # alguns informes trazem 30/03 em vez de 31/03: a data do trimestre fica padronizada
         if out["datas"] and out["datas"][-1] == fim:
@@ -701,7 +732,7 @@ def indicadores_trimestrais(renda, tri, ap, mensal, cpl, cotacao, rendimentos, n
                 out[k].pop()
         out["datas"].append(fim)
         for k in CAMPOS_TRI:
-            out[k].append(_r(valores[k], 4 if k in ("pvp", "cobertura") else 2))
+            out[k].append(_r(valores[k], 4 if k in ("pvp", "cobertura", "cobertura_recorrente") else 2))
     return out
 
 
@@ -1252,7 +1283,7 @@ def gerar():
     setores = [{"setor": s, "fundos": len(fs), "pl": sum(f["pl"] or 0 for f in fs),
                 **{f"mediana_{k}": _mediana([f[k] for f in fs if not (k == "vacancia" and f["aviso_vacancia"])])
                    for k in ("pvp", "dy12", "vacancia", "inadimplencia", "cap_implicito", "cap_laudo", "m2_implicito", "passivo_ativo",
-                             "spread", "cobertura", "vencendo_12m", "divida_ativo")},
+                             "spread", "cobertura", "cobertura_recorrente", "vencendo_12m", "divida_ativo")},
                 "historico": medianas_trimestrais(series_setor.get(s, []))}
                for s, fs in sorted(por_setor.items(), key=lambda x: -sum(f["pl"] or 0 for f in x[1]))]
     dy_med = _mediana([f["dy12"] for f in fundos])
@@ -1409,6 +1440,7 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
     linha["spread"] = _r(linha["dy12"] - ntnb["taxa"], 2) if linha["dy12"] is not None and ntnb else None
     linha["divida_ativo"] = pi.get("divida_ativo")
     linha["cobertura"] = ult_tri("cobertura")
+    linha["cobertura_recorrente"] = ult_tri("cobertura_recorrente")
     k = contratos(cpl)
     linha["vencendo_12m"] = _r(sum(v or 0 for f_, v in k["vencimentos"] if f_ in ("até 3 meses", "3 a 6 meses", "6 a 9 meses", "9 a 12 meses")), 2)         if k and k["vencimentos"] else None
     fundo["resumo"] = linha

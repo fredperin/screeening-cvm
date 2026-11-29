@@ -1110,10 +1110,27 @@ window.EXPLICATIVOS = {
     html: `<p>O objetivo e a política de investimento estão no regulamento (documento em PDF); a leitura por IA será feita depois.
       A última alteração é o documento mais recente do tipo Regulamento ou Instrumento de Alteração do Regulamento entre os ativos no Fundos.NET.</p>`,
   },
+  fii_resultado_origem: {
+    titulo: "Resultado por origem e resultado recorrente",
+    html: `<p>Resultado do trimestre pelo caixa (o que serve de base para a distribuição de 95% dos FIIs), separado pelos grupos que a administradora informa
+      no informe trimestral à CVM:</p>
+      <ul><li><b>Aluguel</b>: receita de aluguel recebida.</li>
+      <li><b>Aplicações, títulos e outras receitas</b>: CRI, LCI, cotas de outros FIIs, caixa, outras receitas e despesas dos imóveis (manutenção) e o que não cabe nos grupos.</li>
+      <li><b>Venda de imóveis</b> (receita de venda − custo, inclusive imóveis em estoque), <b>venda de títulos e cotas</b> e <b>ajustes a valor justo</b>: não recorrentes.</li>
+      <li><b>Despesas do fundo</b>: taxa de administração, custódia, auditoria, honorários e outras.</li></ul>
+      <p><b>Resultado recorrente</b> (cálculo do site) = resultado do trimestre − venda de imóveis − venda de títulos e cotas − ajustes a valor justo.
+      <b>Cobertura recorrente</b> = resultado recorrente dos 4 últimos trimestres ÷ rendimentos declarados nos mesmos trimestres. Abaixo de 1,0x, parte do
+      rendimento veio de resultado não recorrente ou de reserva. Lucro na venda de imóveis é receita legítima pela regra dos FIIs; aqui só se separa o que tende
+      a se repetir do que não tende.</p>
+      <p>Itens não recorrentes que a CVM não separa (multa rescisória, renda mínima garantida, atrasados recebidos, antecipações) ficam no recorrente; nos fundos
+      acompanhados, aparecem no Acompanhamento. Por cota: trimestre com emissão de cotas tem cotas novas antes da renda dos imóveis comprados, e o valor por cota fica menor.</p>
+      <p class="sub">Fonte: CVM (informe trimestral, resultado financeiro); cálculos do site.</p>`,
+  },
   fii_valuation: {
     titulo: "Valuation: modelo de dividendos (Gordon)",
     html: `<p><b>Preço pelo modelo = D1 ÷ (k − g)</b>, o modelo de desconto de dividendos com crescimento constante (Gordon), com <b>D1 = rendimento mensal × 12 × (1 + g)</b>
-      (último rendimento anunciado ou média dos 12 meses) e <b>k = NTN-B + yield acima da NTN-B</b>. Dois modos (seletor):</p>
+      (último rendimento anunciado, média dos 12 meses ou <b>resultado recorrente</b> por cota por mês — média dos 4 últimos trimestres do resultado
+      sem venda de imóveis, de títulos e ajustes, ÷ cotas do trimestre ÷ 3) e <b>k = NTN-B + yield acima da NTN-B</b>. Dois modos (seletor):</p>
       <ul><li><b>Real</b>: NTN-B pela taxa real; g = crescimento real do dividendo (padrão 0% = aluguéis corrigidos integralmente pela inflação; negativo = repasse
         parcial por vacância, revisionais ou reajuste incompleto; positivo = ganho real). Não precisa supor inflação; o IPCA esperado só traduz g em repasse:
         repasse = ((1 + g) × (1 + IPCA esperado) − 1) ÷ IPCA esperado.</li>
@@ -1151,6 +1168,8 @@ window.EXPLICATIVOS = {
       <li><b>Rendimento mensal</b>: último aviso de rendimento; <b>receita de aluguel</b>: informe trimestral à CVM (contábil).</li>
       <li><b>Resultado ÷ rendimentos</b> = soma do resultado financeiro dos 4 últimos trimestres ÷ soma dos rendimentos declarados nos mesmos trimestres
         (informe trimestral). Abaixo de 1,0x o fundo distribuiu mais do que gerou no período.</li>
+      <li><b>Resultado recorrente ÷ rendimentos</b> = o mesmo, tirando do resultado a venda de imóveis, a venda de títulos e cotas e os ajustes a valor justo
+        (veja o ⓘ do gráfico de resultado por origem em Indicadores).</li>
       <li><b>Vacância física</b>: média ponderada pela área dos imóveis prontos (informe trimestral).</li>
       <li><b>Receita vencendo em 12 meses</b> = soma das faixas de vencimento dos contratos até 12 meses, em % da receita (informe trimestral).</li>
       <li><b>Dívida ÷ ativo</b> = (obrigações por aquisição de imóveis + obrigações de securitização de recebíveis) ÷ ativo total (informe mensal).</li></ul>

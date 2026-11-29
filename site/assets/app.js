@@ -1145,6 +1145,8 @@ async function paginaFii(id) {
         { k: "rend", nome: "Rendimento mensal (R$/cota)", hoje: R.ult_rend, serie: rendT, fmt: (v) => (v == null ? "—" : `R$ ${num(v, 2)}`), tol: 0.01 },
         { k: "receita", nome: "Receita de aluguel no trimestre (R$ mi)", hoje: ultimo(receitaT), serie: receitaT, fmt: (v) => (v == null ? "—" : num(v, 1)), tol: 0.5 },
         { k: "cobertura", nome: "Resultado ÷ rendimentos (4 trimestres)", hoje: R.cobertura, serie: serieT("cobertura"), med: par.mediana_cobertura, fmt: vezes, tol: 0.02 },
+        { k: "cobertura_recorrente", nome: "Resultado recorrente ÷ rendimentos (4 trimestres)", hoje: R.cobertura_recorrente, serie: serieT("cobertura_recorrente"),
+          med: par.mediana_cobertura_recorrente, fmt: vezes, tol: 0.02 },
         ["Imóveis e risco"],
         { k: "vacancia", nome: `Vacância física${vacAviso ? " ⚠" : ""}`, hoje: R.vacancia, serie: serieT("vacancia"), med: par.mediana_vacancia, fmt: pct1, tol: 0.5 },
         { k: "vencendo_12m", nome: "Receita com contrato vencendo em 12 meses", hoje: R.vencendo_12m, serie: serieT("vencendo_12m"), med: par.mediana_vencendo_12m, fmt: pct1, tol: 1 },
@@ -1228,6 +1230,13 @@ async function paginaFii(id) {
       if (cb.hoje != null && L.cobertura_min != null) sinal(cb.hoje < L.cobertura_min ? COR.vermelho : COR.verde,
         cb.hoje < L.cobertura_min ? `Resultado dos últimos 4 trimestres cobre ${vezes(cb.hoje)} dos rendimentos declarados: o fundo distribuiu mais do que gerou.`
           : `Resultado dos últimos 4 trimestres cobre ${vezes(cb.hoje)} dos rendimentos declarados.`);
+      const cr = ind.cobertura_recorrente, r4 = renda.slice(-4);
+      if (cr.hoje != null && L.cobertura_min != null && cr.hoje < L.cobertura_min) {
+        const somaR = (k) => r4.reduce((a, x) => a + (x[k] || 0), 0) / 1e6;
+        const partes = [["venda de imóveis", somaR("venda_imoveis")], ["venda de títulos e cotas", somaR("venda_tvm")], ["ajustes a valor justo", somaR("ajuste_valor")]]
+          .filter(([, v]) => Math.abs(v) >= 0.05).map(([n_, v]) => `${n_} R$ ${num(v, 1)} mi`).join(", ");
+        sinal(COR.ambar, `Resultado recorrente dos últimos 4 trimestres cobre ${vezes(cr.hoje)} dos rendimentos declarados: parte do rendimento veio de resultado não recorrente${partes ? ` (${partes})` : ""}.`);
+      }
       const rc = receitaT.length >= 5 && receitaT[receitaT.length - 5][1] ? (receitaT[receitaT.length - 1][1] / receitaT[receitaT.length - 5][1] - 1) * 100 : null;
       if (rc != null && L.receita_variacao != null && Math.abs(rc) >= L.receita_variacao) sinal(rc > 0 ? COR.verde : COR.vermelho,
         `Receita de aluguel ${rc > 0 ? "+" : ""}${num(rc, 0)}% em 12 meses (${triBR(receitaT[receitaT.length - 5][0])} → ${triBR(receitaT[receitaT.length - 1][0])}).`);
@@ -1479,7 +1488,8 @@ async function paginaFii(id) {
         const k = idxMes(q.data.slice(0, 7)), cotas = k >= 0 ? M.cotas[k] : null;
         const fim = q.data.slice(0, 7), ini = (() => { const d = new Date(`${fim}-15`); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 7); })();
         const pago = meses.filter((m) => m >= ini && m <= fim).reduce((s, m) => s + porMes[m], 0);
-        return { data: q.data, resultado: q.resultado != null && cotas ? q.resultado / cotas / 3 : null, pago: pago / 3 };
+        return { data: q.data, resultado: q.resultado != null && cotas ? q.resultado / cotas / 3 : null, pago: pago / 3,
+          recorrente: q.recorrente != null && cotas ? q.recorrente / cotas / 3 : null };
       });
       const pcUlt = porCota[porCota.length - 1] || {};
 
@@ -1538,11 +1548,15 @@ async function paginaFii(id) {
               linhaI(`Spread DY 12m − NTN-B ~5 anos${f.ntnb ? ` (${num(ntnbHoje, 2)}%)` : ""}`, R.dy12 != null && ntnbHoje != null ? `${num(R.dy12 - ntnbHoje, 2)} p.p.` : "—",
                 par.mediana_dy12 != null && ntnbHoje != null ? `${num(par.mediana_dy12 - ntnbHoje, 2)} p.p.` : ""),
               linhaI(`Resultado por cota × rendimento por cota, por mês (${triBR(pcUlt.data)})`, pcUlt.resultado != null ? `R$ ${num(pcUlt.resultado, 2)} × R$ ${num(pcUlt.pago, 2)}` : "—"),
-              linhaI("Distribuído ÷ resultado (semestre)", (() => { const x = [...renda].reverse().find((q) => q.payout_semestre != null); return x ? `${num(x.payout_semestre, 1)}% <span class="sub">(${triBR(x.data)})</span>` : "—"; })())])}
+              linhaI("Distribuído ÷ resultado (semestre)", (() => { const x = [...renda].reverse().find((q) => q.payout_semestre != null); return x ? `${num(x.payout_semestre, 1)}% <span class="sub">(${triBR(x.data)})</span>` : "—"; })()),
+              linhaI("Resultado ÷ rendimentos declarados (4 trimestres)", vezes(R.cobertura), vezes(par.mediana_cobertura), posicao("cobertura", R.cobertura)),
+              linhaI("Resultado recorrente ÷ rendimentos declarados (4 trimestres)", vezes(R.cobertura_recorrente), vezes(par.mediana_cobertura_recorrente),
+                posicao("cobertura_recorrente", R.cobertura_recorrente), "sem venda de imóveis, de títulos e ajustes")])}
             ${painelG("fii-rend", "Rendimentos por cota (R$, mês da data-com) e média de 12 meses", "fii_dy")}
             ${painelG("fii-dy", "Dividend yield 12m sobre a cotação e sobre o valor patrimonial (%)", "fii_dy")}
             ${painelG("fii-spread", "Spread DY 12m − NTN-B ~5 anos (p.p.)", "fii_spread")}
             ${painelG("fii-porcota", "Resultado por cota × rendimento pago por cota (R$ por mês, trimestral)", "fii_renda_trimestral")}
+            ${painelG("fii-origem", "Resultado pelo caixa por origem × rendimentos declarados (R$, trimestral)", "fii_resultado_origem")}
             ${tabI("Preço e retorno", "fii_preco_implicito", [
               linhaI("P/VP", vezes(R.pvp), vezes(par.mediana_pvp), posicao("pvp", R.pvp)),
               linhaI("P/VP: média de 5 anos (± 1 desvio)", mPvp ? `${vezes(mPvp.m)} <span class="sub">(${vezes(mPvp.m - mPvp.dp)} a ${vezes(mPvp.m + mPvp.dp)})</span>` : "—"),
@@ -1581,7 +1595,18 @@ async function paginaFii(id) {
             { nome: "Zero", valores: spreadSerie.map(([d]) => [d, 0]), tipo: "line", tracejado: true, cor: COR.cinza }] });
           grafico(document.getElementById("fii-porcota"), { xTempo: true, eixoEsq: "preco", series: [
             { nome: "Resultado por cota por mês", valores: porCota.map((x) => [x.data, x.resultado]), tipo: "bar", cor: COR.azul },
-            { nome: "Rendimento pago por cota por mês", valores: porCota.map((x) => [x.data, x.pago]), tipo: "bar", cor: COR.verde }] });
+            { nome: "Rendimento pago por cota por mês", valores: porCota.map((x) => [x.data, x.pago]), tipo: "bar", cor: COR.verde },
+            { nome: "Resultado recorrente por cota por mês", valores: porCota.map((x) => [x.data, x.recorrente]), tipo: "line", cor: COR.ambar }] });
+          const somaO = (x, ks) => ks.reduce((a, k) => a + (x[k] || 0), 0);
+          const comOrigem = renda.filter((x) => x.recorrente != null);
+          grafico(document.getElementById("fii-origem"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "reais", series: [
+            { nome: "Aluguel", valores: comOrigem.map((x) => [x.data, x.receita_aluguel_caixa]), tipo: "bar", pilha: "o", cor: COR.verde },
+            { nome: "Aplicações, títulos e outras receitas", valores: comOrigem.map((x) => [x.data, somaO(x, ["outras_imoveis", "tvm_outros", "liquidez", "outros_resultado"])]), tipo: "bar", pilha: "o", cor: COR.azul },
+            { nome: "Venda de imóveis (não recorrente)", valores: comOrigem.map((x) => [x.data, x.venda_imoveis]), tipo: "bar", pilha: "o", cor: COR.ambar },
+            { nome: "Venda de títulos e ajustes (não recorrente)", valores: comOrigem.map((x) => [x.data, somaO(x, ["venda_tvm", "ajuste_valor"])]), tipo: "bar", pilha: "o", cor: COR.roxo },
+            { nome: "Despesas do fundo", valores: comOrigem.map((x) => [x.data, x.despesas_caixa]), tipo: "bar", pilha: "o", cor: COR.vermelho },
+            { nome: "Resultado recorrente", valores: comOrigem.map((x) => [x.data, x.recorrente]), tipo: "line", cor: COR.texto },
+            { nome: "Rendimentos declarados", valores: comOrigem.filter((x) => x.distribuido != null).map((x) => [x.data, x.distribuido]), tipo: "line", tracejado: true, cor: COR.ciano }] });
           grafico(document.getElementById("fii-pvp"), { xTempo: true, inicioTempo: desde(5), deslizante: true, eixoEsq: "vezes", series: [
             { nome: "P/VP", valores: pvp, tipo: "line", cor: COR.azul },
             ...(mPvp ? [{ nome: "Média de 5 anos", valores: pvp.map(([d]) => [d, mPvp.m]), tipo: "line", tracejado: true, cor: COR.ambar },
@@ -1684,15 +1709,20 @@ async function paginaFii(id) {
       const ultMesR = meses[meses.length - 1];
       const ultRend = f.rendimentos.length ? f.rendimentos[f.rendimentos.length - 1] : null;
       const media12 = ultMesR ? soma12(ultMesR) / 12 : null;
+      // resultado recorrente por cota por mês: média dos últimos 4 trimestres (resultado recorrente do trimestre ÷ cotas no fim do trimestre ÷ 3)
+      const cotasEm = (d) => { let c = null; M.datas.forEach((x, i) => { if (x.slice(0, 7) <= d.slice(0, 7) && M.cotas[i]) c = M.cotas[i]; }); return c; };
+      const rec4 = renda.slice(-4).filter((x) => x.recorrente != null && cotasEm(x.data));
+      const recorrenteMes = rec4.length === 4 ? rec4.reduce((a, x) => a + x.recorrente / cotasEm(x.data) / 3, 0) / 4 : null;
+      const cot4 = rec4.map((x) => cotasEm(x.data)), emissao4 = cot4.length === 4 && (Math.max(...cot4) / Math.min(...cot4) - 1) > 0.02;
       const st = { modo: "real", base: "ultimo", spread: par.mediana_spread != null ? Math.round(par.mediana_spread * 4) / 4 : 2,
         g: { real: 0, nominal: piHoje != null ? Math.round(piHoje * 4) / 4 : 4 } };
       const nominal = (r, pi) => ((1 + r / 100) * (1 + pi / 100) - 1) * 100;
       // taxa livre de risco do modo: real = NTN-B; nominal = NTN-B × (1 + IPCA esperado)
       const base = (r, pi) => (r == null ? null : st.modo === "real" ? r : pi == null ? null : nominal(r, pi));
-      const mensal = () => (st.base === "ultimo" ? R.ult_rend : media12);
+      const mensal = () => (st.base === "ultimo" ? R.ult_rend : st.base === "media" ? media12 : recorrenteMes);
       const precoModelo = (Dm, spread, g) => {
         const b = base(ntnbHoje, piHoje);
-        if (Dm == null || b == null) return null;
+        if (Dm == null || !(Dm > 0) || b == null) return null;  // sem rendimento (ou resultado recorrente zero/negativo): o modelo não se aplica
         const k = b + spread;
         return k > g ? (Dm * 12 * (1 + g / 100)) / ((k - g) / 100) : null;
       };
@@ -1704,8 +1734,8 @@ async function paginaFii(id) {
 
       area().innerHTML = `<div class="grade">
         <div class="painel" data-info="fii_valuation"><h2>Modelo de dividendos (Gordon)</h2>
-          ${seletor("val-modo", [["real", "Real"], ["nominal", "Nominal"]], st.modo)}
-          ${seletor("val-base", [["ultimo", "Último rendimento × 12"], ["media", "Média de 12 meses × 12"]], st.base)}
+          ${seletor("val-modo", [["nominal", "Nominal"], ["real", "Real"]], st.modo)}
+          ${seletor("val-base", [["ultimo", "Último rendimento × 12"], ["media", "Média de 12 meses × 12"], ["recorrente", "Resultado recorrente × 12"]], st.base)}
           <div style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 8px">
             <label class="sub">Yield acima da NTN-B (p.p.) ${entrada("val-spread", st.spread)}</label>
             <label class="sub"><span id="val-g-rot"></span> ${entrada("val-g", st.g[st.modo])}</label></div>
@@ -1729,7 +1759,8 @@ async function paginaFii(id) {
         const repasse = piHoje ? ((1 + g / 100) * (1 + piHoje / 100) - 1) / (piHoje / 100) * 100 : null;  // repasse da inflação equivalente ao crescimento real
         const l = (a, v, c = "") => `<tr><td style="text-align:left;white-space:normal" class="sub">${a}</td><td style="color:var(--texto-forte)">${v}</td><td style="text-align:left;white-space:normal" class="sub">${c}</td></tr>`;
         document.getElementById("val-res").innerHTML = tabela([["", true], [""], ["", true]], [
-          l("Rendimento mensal usado", Dm != null ? `R$ ${num(Dm, 4)}` : "—", st.base === "ultimo" ? (ultRend ? `último aviso, data-com ${dataBR(ultRend[0])}` : "") : "média dos 12 meses de data-com"),
+          l("Rendimento mensal usado", Dm != null ? `R$ ${num(Dm, 4)}` : "—", st.base === "ultimo" ? (ultRend ? `último aviso, data-com ${dataBR(ultRend[0])}` : "") : st.base === "media" ? "média dos 12 meses de data-com"
+            : `resultado recorrente por cota por mês, média de ${rec4.length ? `${triBR(rec4[0].data)} a ${triBR(rec4[rec4.length - 1].data)}` : "4 trimestres"} (sem venda de imóveis, de títulos e ajustes)${emissao4 ? " · ⚠ houve emissão de cotas no período: cotas novas entram antes da renda dos imóveis comprados e o valor por cota fica menor" : ""}`),
           l("Dividendo do próximo ano (D1)", Dm != null ? `R$ ${num(Dm * 12 * (1 + g / 100), 2)}` : "—", `× 12 × (1 + ${num(g, 2)}%)${real ? ", em reais de hoje" : ""}`),
           l("NTN-B mais longa sem cupom (taxa real)", pctPronto(ntnbHoje, 2), ntnbTxt),
           l("IPCA esperado em 12 meses (Focus)", pctPronto(piHoje, 2), `${focusHoje ? mesBR(`${focusHoje[0]}-01`) : ""}${real ? " · não entra na conta real; só traduz o crescimento em repasse" : ""}`),
@@ -1737,7 +1768,7 @@ async function paginaFii(id) {
           l(`Retorno exigido (k${real ? ", real" : ", nominal"})`, pctPronto(k, 2), `NTN-B${real ? "" : " nominal"} + ${pp(st.spread)}`),
           l(`Crescimento do dividendo (g${real ? ", real" : ", nominal"})`, pctPronto(g, 2),
             real && repasse != null ? `equivale a repasse de ${num(repasse, 0)}% do IPCA esperado` : !real && piHoje ? `repasse de ${num((g / piHoje) * 100, 0)}% do IPCA esperado` : ""),
-          l("Preço pelo modelo", P != null ? `R$ ${num(P, 2)}` : "—", P != null ? "D1 ÷ (k − g)" : "k menor ou igual a g: o modelo não vale"),
+          l("Preço pelo modelo", P != null ? `R$ ${num(P, 2)}` : "—", P != null ? "D1 ÷ (k − g)" : Dm == null || !(Dm > 0) ? "rendimento base zero, negativo ou sem dado: o modelo não se aplica" : "k menor ou igual a g: o modelo não vale"),
           l("Cotação", preco != null ? `R$ ${num(preco, 2)}` : "—", `B3, ${dataBR(f.preco.data)}`),
           l("Modelo ÷ cotação − 1", dif(P) != null ? `${num(dif(P), 1)}%` : "—", ""),
           l("Yield acima da NTN-B implícito na cotação", pp(impl), `com crescimento ${real ? "real" : "nominal"} de ${num(g, 2)}% ao ano`)]);

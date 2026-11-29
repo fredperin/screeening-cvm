@@ -129,6 +129,15 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   NTN-B (0,5 a 4 p.p.) × crescimento (real −2% a +1%; nominal 0% a 6%); gráfico mensal do yield implícito na cotação (sempre média de 12 meses,
   sem os picos dos extraordinários). Só front-end. Apresentado como "preço implícito pelo modelo", nunca preço-alvo. Próxima fase pedida pelo
   usuário: saúde do dividendo (receita recorrente) e repasse por setor.
+- **Saúde do dividendo, camada 1 (protótipo de 2026-11-29):** `resultado_por_origem` (em `renda_trimestral`) separa o resultado financeiro do
+  trimestre pelos grupos do informe trimestral: aluguel, `venda_imoveis` (receita − custo + estoque), `outras_imoveis`, `venda_tvm`, `tvm_outros`,
+  `liquidez`, `ajuste_valor` (valor justo de imóveis, TVM e aplicações), `despesas_caixa` e `outros_resultado` (fecha com o total: conferido em
+  2.668 trimestres de 126 fundos, nenhum com sobra acima de 2%). `recorrente` = total − venda de imóveis − venda de TVM − ajustes.
+  `cobertura_recorrente` (4 trimestres) em `indicadores_tri`, no `resumo` e na mediana do setor. Telas: linha e sinal no Resumo; base
+  "Resultado recorrente × 12" na Valuation (média por cota/mês dos 4 trimestres, com aviso de emissão de cotas no período); em Indicadores,
+  linhas de cobertura, linha do recorrente por cota e gráfico do resultado por origem × rendimentos declarados. HGLG11: 0,93x (venda de imóveis
+  R$ 44,5 mi em 4 trimestres). Camadas seguintes: não recorrentes dos relatórios gerenciais (multa, RMG, atrasados) com valor no Acompanhamento;
+  reserva acumulada.
 - Fonte alternativa para gestor, auditor e custodiante: cadastro de fundos da CVM (`dados/FI/CAD/DADOS/registro_fundo_classe.zip`;
   gestor em `registro_fundo`, auditor e custodiante em `registro_classe`); gestor só em 107 de 123 classes, por isso ficou o informe anual.
 - Dados novos do trimestral da CVM no pipeline: `resultado_contabil_financeiro` (receita de aluguel, resultado, rendimentos declarados — estes vêm
@@ -137,7 +146,7 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   imóveis prontos < 75% dos imóveis, receita ≤ 0, cap rate fora de 3–25% ou R$/m² fora de 200–30.000 (33 fundos em 28/11/2026).
 
 ## Pendentes da seção
-- Valuation: saúde do dividendo pela receita recorrente (resultado sem não recorrentes, pelos relatórios gerenciais e DFs) e repasse da inflação por setor.
+- Saúde do dividendo, camadas 2 e 3: não recorrentes com valor pelos relatórios gerenciais (fundos acompanhados) e reserva acumulada; repasse da inflação por setor na Valuation.
 - Resumo: rever os limites dos sinais por setor a cada análise de setor (hoje só logística tem limites próprios).
 - `checar_fundo` não marca a vacância invertida quando os imóveis vêm sem % da receita (XPML11: 91,8% em 1T26 e 3T26, 4–5% nos outros):
   incluir a regra de "todos os imóveis com vacância ≥ 80%" mesmo sem receita (muda medianas: conferir antes).
