@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  actions: read        # ler as cópias de segurança (artifacts) de execuções anteriores
   pages: write
   id-token: write
   issues: write
@@ -57,6 +58,23 @@ jobs:
             site/downloads
           key: rvmapp-dados-${{ github.run_id }}
           restore-keys: rvmapp-dados-
+
+      # Cache incompleto: recupera a cópia de segurança semanal mais recente (artifact "backup-dados-AAAA-MM-DD", 30 dias)
+      # em vez de refazer tudo do zero por horas
+      - name: Recuperar da cópia de segurança se o cache vier incompleto
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(find site/dados -name '*.json' 2>/dev/null | wc -l)
+          if [ -s site/dados/macro.json ] && [ -s site/dados/empresas.json ] && [ "$n" -ge 500 ]; then echo "Cache completo ($n JSON)"; exit 0; fi
+          echo "::warning::Cache incompleto ($n JSON): procurando a cópia de segurança"
+          art=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" -q '[.artifacts[] | select(.name | startswith("backup-dados-")) | select(.expired | not)] | sort_by(.created_at) | last // empty | "\(.workflow_run.id) \(.name)"')
+          if [ -z "$art" ]; then echo "::warning::Nenhuma cópia de segurança disponível: a atualização refaz tudo do zero"; exit 0; fi
+          set -- $art
+          gh run download "$1" -R "$GITHUB_REPOSITORY" -n "$2" -D "$RUNNER_TEMP/backup"
+          tar xzf "$RUNNER_TEMP/backup/backup.tar.gz"
+          echo "Recuperado $2: $(find site/dados -name '*.json' | wc -l) JSON"
 
       # Cópia dos dados antes da atualização, fora do cache, para o comparador de versões
       - name: Guardar a versão anterior dos dados
@@ -158,6 +176,35 @@ jobs:
             site/dados
             site/downloads
           key: rvmapp-dados-${{ github.run_id }}
+
+      # Cópia de segurança semanal, fora do cache (guardada 30 dias): dados do site e o que o pipeline acumula devagar
+      # (avisos e documentos dos FIIs, fatos do dia, textos do FRE). Fica de fora o que se baixa de novo rápido
+      # (ZIPs da CVM e da B3, arquivos dos dados operacionais, Parquets da CVM e PDFs dos relatórios dos FIIs).
+      - name: Preparar a cópia de segurança semanal
+        id: backup
+        if: always() && steps.conferir.outputs.ok == 'sim'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ultima=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" -q '[.artifacts[] | select(.name | startswith("backup-dados-")) | select(.expired | not)] | sort_by(.created_at) | last // empty | .created_at')
+          if [ -n "$ultima" ] && [ $(( ($(date +%s) - $(date -d "$ultima" +%s)) / 86400 )) -lt 7 ]; then
+            echo "Cópia de segurança mais recente: $ultima"; echo "fazer=nao" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          tar czf "$RUNNER_TEMP/backup.tar.gz" --exclude='*.zip' --exclude='*.ZIP' --exclude='data/pipeline/operacional' \
+            --exclude='data/pipeline/cvm' --exclude='data/pipeline/fiis/documentos_pdf' --exclude='*.pdf' site/dados site/downloads data/pipeline
+          ls -lh "$RUNNER_TEMP/backup.tar.gz"
+          echo "fazer=sim" >> "$GITHUB_OUTPUT"; echo "nome=backup-dados-$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar a cópia de segurança semanal
+        if: always() && steps.backup.outputs.fazer == 'sim'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.backup.outputs.nome }}
+          path: ${{ runner.temp }}/backup.tar.gz
+          retention-days: 30
+          compression-level: 0
 
       # Versão nos arquivos do site, para o navegador não usar script antigo do cache
       - if: steps.conferir.outputs.ok == 'sim'

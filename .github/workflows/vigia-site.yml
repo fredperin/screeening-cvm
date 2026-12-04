@@ -1,0 +1,56 @@
+name: R.V. Mapp - vigia do site publicado
+
+# Confere o site no ar (GitHub Pages), não as fontes: os arquivos de dados principais existem e são JSON válidos.
+# Se algo sumir, abre (ou comenta) uma issue com o rótulo rv-mapp-site, que chega por e-mail; quando volta, fecha a issue.
+# Criado depois de 29/11/2026, quando o site ficou 5 dias sem quase todos os dados sem que ninguém notasse.
+on:
+  schedule:
+    - cron: "0 11,22 * * *"   # 08:00 e 19:00 (horário de Brasília)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  vigiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Conferir os arquivos publicados
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: https://fredperin.github.io/screeening-cvm
+        run: |
+          arquivos="status.json macro.json credito.json fiscal.json setor_externo.json tesouro.json curva_di.json agenda.json noticias.json
+            eventos_recentes.json empresas.json mercado.json operacional.json bancos.json fiis.json offshore.json mundo.json sp500.json
+            mundo_empresas.json empresas/WEGE3.json empresas/PETR4.json fiis/HGLG11.json"
+          problemas=""
+          for f in $arquivos; do
+            codigo=$(curl -s -o /tmp/arq.json -w '%{http_code}' "$SITE/dados/$f?nc=$(date +%s)")
+            if [ "$codigo" != "200" ]; then problemas="$problemas\n- \`$f\`: HTTP $codigo"; continue; fi
+            python -c "import json,sys; json.load(open('/tmp/arq.json', encoding='utf-8'))" 2>/dev/null || problemas="$problemas\n- \`$f\`: não é um JSON válido"
+          done
+          # a atualização completa precisa ter rodado nos últimos 3 dias
+          curl -s "$SITE/dados/status.json?nc=$(date +%s)" -o /tmp/status.json || true
+          idade=$(python -c "
+          import json, datetime as d
+          try:
+              s = json.load(open('/tmp/status.json', encoding='utf-8'))['atualizado_em']
+              print((d.datetime.now(d.timezone.utc) - d.datetime.fromisoformat(s)).days)
+          except Exception:
+              print(99)")
+          if [ "$idade" -gt 3 ]; then problemas="$problemas\n- atualização completa mais recente há $idade dias (status.json)"; fi
+
+          aberta=$(gh issue list -R "$GITHUB_REPOSITORY" --label rv-mapp-site --state open --json number -q '.[0].number' || true)
+          if [ -n "$problemas" ]; then
+            printf "O site publicado está sem dados ou desatualizado (%s):\n%b\n\nVer Actions → \"R.V. Mapp - atualizar dados e publicar site\".\n" "$(date -u +%d/%m/%Y\ %H:%M\ UTC)" "$problemas" > /tmp/alerta.md
+            cat /tmp/alerta.md
+            gh label create rv-mapp-site -R "$GITHUB_REPOSITORY" --color D93F0B --description "Site publicado sem dados (vigia)" --force
+            if [ -n "$aberta" ]; then gh issue comment "$aberta" -R "$GITHUB_REPOSITORY" --body-file /tmp/alerta.md
+            else gh issue create -R "$GITHUB_REPOSITORY" --title "R.V. Mapp: site publicado sem dados ($(date +%d/%m/%Y))" --label rv-mapp-site --body-file /tmp/alerta.md; fi
+            exit 1
+          elif [ -n "$aberta" ]; then
+            gh issue close "$aberta" -R "$GITHUB_REPOSITORY" --comment "Site publicado completo de novo em $(date +%d/%m/%Y)."
+          fi
+          echo "Site publicado completo."
