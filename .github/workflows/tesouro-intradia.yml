@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      seguir: ${{ steps.diaria.outputs.seguir }}
+      seguir: ${{ steps.conferir.outputs.ok }}
     steps:
       # Se a atualização diária estiver rodando, ela já traz os preços do momento e publica o site inteiro:
       # esta execução para, para não publicar por cima dela com dados antigos das outras seções
@@ -58,14 +58,24 @@ jobs:
           key: rvmapp-dados-${{ github.run_id }}
           restore-keys: rvmapp-dados-
 
-      - name: Atualizar Tesouro Direto e manchetes
+      # Barreira: com o cache incompleto (sem os dados das outras seções) não atualiza, não salva e não publica
+      - name: Conferir o cache restaurado
+        id: conferir
         if: steps.diaria.outputs.seguir == 'sim'
+        run: |
+          n=$(find site/dados -name '*.json' 2>/dev/null | wc -l)
+          faltam=""
+          for f in macro.json empresas.json mercado.json tesouro.json; do [ -s "site/dados/$f" ] || faltam="$faltam $f"; done
+          if [ -z "$faltam" ] && [ "$n" -ge 500 ]; then echo "ok=sim" >> "$GITHUB_OUTPUT"; echo "Dados completos: $n JSON"; else echo "ok=nao" >> "$GITHUB_OUTPUT"; echo "::warning::Cache incompleto ($n JSON; faltam:$faltam): nada é atualizado nem publicado"; fi
+
+      - name: Atualizar Tesouro Direto e manchetes
+        if: steps.conferir.outputs.ok == 'sim'
         run: python -m pipeline.intradia
         env:
           PYTHONUTF8: "1"
 
       - name: Ocultar chaves de acesso
-        if: steps.diaria.outputs.seguir == 'sim'
+        if: steps.conferir.outputs.ok == 'sim'
         run: python -m pipeline.limpar_segredos
         env:
           PYTHONUTF8: "1"
@@ -76,7 +86,7 @@ jobs:
       # Guarda o que foi baixado (arquivo oficial do Tesouro, preços do momento, manchetes): a próxima execução,
       # a diária e a publicação de telas partem daqui em vez de baixar de novo ou voltar a dados mais antigos
       - name: Salvar cache de dados
-        if: steps.diaria.outputs.seguir == 'sim'
+        if: steps.conferir.outputs.ok == 'sim'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -86,14 +96,14 @@ jobs:
             site/downloads
           key: rvmapp-dados-${{ github.run_id }}
 
-      - if: steps.diaria.outputs.seguir == 'sim'
+      - if: steps.conferir.outputs.ok == 'sim'
         run: sed -i "s/__VERSAO__/i${{ github.run_number }}/g" site/index.html
 
       - uses: actions/configure-pages@v5
-        if: steps.diaria.outputs.seguir == 'sim'
+        if: steps.conferir.outputs.ok == 'sim'
 
       - uses: actions/upload-pages-artifact@v3
-        if: steps.diaria.outputs.seguir == 'sim'
+        if: steps.conferir.outputs.ok == 'sim'
         with:
           path: site
 

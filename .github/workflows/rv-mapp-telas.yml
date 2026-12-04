@@ -70,9 +70,12 @@ jobs:
       - name: Conferir dados
         if: steps.escopo.outputs.seguir == 'sim'
         run: |
-          if [ ! -f site/dados/status.json ]; then
-            echo "Não há dados guardados: rode a atualização completa (Actions → R.V. Mapp - atualizar dados e publicar site)."; exit 1
-          fi
+          n=$(find site/dados -name '*.json' 2>/dev/null | wc -l)
+          for f in status.json macro.json empresas.json mercado.json tesouro.json; do
+            if [ ! -s "site/dados/$f" ] || [ "$n" -lt 500 ]; then
+              echo "Dados guardados incompletos ($n JSON; falta $f): rode a atualização completa (Actions → R.V. Mapp - atualizar dados e publicar site)."; exit 1
+            fi
+          done
 
       - if: steps.escopo.outputs.seguir == 'sim'
         run: sed -i "s/__VERSAO__/t${{ github.run_number }}/g" site/index.html

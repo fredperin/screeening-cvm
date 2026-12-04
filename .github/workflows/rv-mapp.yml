@@ -30,7 +30,10 @@ concurrency:
 jobs:
   atualizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # a refação do zero (sem cache) leva mais de 2 h: o limite cobre esse caso
+    timeout-minutes: 330
+    outputs:
+      publicar: ${{ steps.conferir.outputs.ok }}
     steps:
       - uses: actions/checkout@v4
 
@@ -133,9 +136,20 @@ jobs:
             gh issue close "$aberta" --comment "Fontes e dados voltaram ao normal em $(date +%d/%m/%Y)."
           fi
 
+      # Barreira: só guarda e publica com os dados principais presentes. Em 29/11/2026 a instalação falhou, o cache quase vazio foi
+      # salvo mesmo assim e passou a ser restaurado por todas as execuções seguintes (o site ficou sem quase todos os dados).
+      - name: Conferir dados antes de salvar e publicar
+        id: conferir
+        if: always()
+        run: |
+          n=$(find site/dados -name '*.json' 2>/dev/null | wc -l)
+          faltam=""
+          for f in macro.json empresas.json mercado.json tesouro.json; do [ -s "site/dados/$f" ] || faltam="$faltam $f"; done
+          if [ -z "$faltam" ] && [ "$n" -ge 500 ]; then echo "ok=sim" >> "$GITHUB_OUTPUT"; echo "Dados completos: $n JSON"; else echo "ok=nao" >> "$GITHUB_OUTPUT"; echo "::error::Dados incompletos ($n JSON; faltam:$faltam): nada é salvo nem publicado"; fi
+
       # Salva logo após os dados (mesmo se a publicação abaixo falhar)
       - name: Salvar cache de dados
-        if: always()
+        if: always() && steps.conferir.outputs.ok == 'sim'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -146,16 +160,20 @@ jobs:
           key: rvmapp-dados-${{ github.run_id }}
 
       # Versão nos arquivos do site, para o navegador não usar script antigo do cache
-      - run: sed -i "s/__VERSAO__/${{ github.run_number }}/g" site/index.html
+      - if: steps.conferir.outputs.ok == 'sim'
+        run: sed -i "s/__VERSAO__/${{ github.run_number }}/g" site/index.html
 
       - uses: actions/configure-pages@v5
+        if: steps.conferir.outputs.ok == 'sim'
 
       - uses: actions/upload-pages-artifact@v3
+        if: steps.conferir.outputs.ok == 'sim'
         with:
           path: site
 
   publicar:
     needs: atualizar
+    if: needs.atualizar.outputs.publicar == 'sim'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
