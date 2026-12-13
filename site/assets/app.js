@@ -2465,12 +2465,12 @@ async function paginaEmpresa(id) {
   ULTIMO_DIV = null;
   const calendario = await dados("dados/calendario_resultados.json").catch(() => null);
   const proxResultado = calendario ? calendario.empresas.find((l) => l.id === id) : null;
-  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA] = await Promise.all([
+  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA, planoIA] = await Promise.all([
     dados(`dados/empresas/${id}.json`), dados("dados/mercado.json").catch(() => ({ empresas: [] })),
     dados(`dados/proventos/${id}.json`).catch(() => null), dados(`dados/fichas/${id}.json`).catch(() => null),
     dados(`dados/eventos/${id}.json`).catch(() => null), dados(`dados/negocio/${id}.json`).catch(() => null),
     dados(`dados/resumos/${id}.json`).catch(() => null), dados(`dados/trajetorias/${id}.json`).catch(() => null),
-    dados(`dados/negocio_ia/${id}.json`).catch(() => null),
+    dados(`dados/negocio_ia/${id}.json`).catch(() => null), dados(`dados/plano_ia/${id}.json`).catch(() => null),
   ]);
   // atalho para os dados operacionais do setor da empresa (Empresas > Operacional), se ela estiver ligada a algum
   const op = await dados("dados/operacional.json").catch(() => null);
@@ -2568,9 +2568,13 @@ async function paginaEmpresa(id) {
           alvo.innerHTML = `<div class="grade grade-empilhada" id="negocio-ia"></div>
             <div class="grade grade-empilhada" id="secoes-fre" style="margin-top:14px"></div>`;
           desenharNegocioIA(negocioIA);
+        } else if (SUB_NEG === "plano" && planoIA) {
+          alvo.innerHTML = `<div class="grade grade-empilhada" id="plano-ia"></div>
+            <div class="grade grade-empilhada" id="secoes-fre" style="margin-top:14px"></div>`;
+          desenharNegocioIA(planoIA, "plano-ia");
         } else alvo.innerHTML = `<div class="grade grade-empilhada" id="secoes-fre"></div>`;
         // com o resumo (linha do tempo ou Negócio), os textos originais do formulário ficam recolhidos embaixo
-        const comResumo = (SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length) || (SUB_NEG === "negocio" && negocioIA);
+        const comResumo = (SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length) || (SUB_NEG === "negocio" && negocioIA) || (SUB_NEG === "plano" && planoIA);
         desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"), comResumo);
       };
       document.getElementById("sub-neg").addEventListener("click", (ev) => {
@@ -2670,8 +2674,9 @@ function desenharSecoesFRE(neg, titulos, alvo, recolhido) {
 }
 
 // Subseção Negócio com resumo escrito com IA (conteudo/negocio/{TICKER}.md): blocos fixos, tabelas e mapa das unidades
-function desenharNegocioIA(n) {
-  const area = document.getElementById("negocio-ia");
+function desenharNegocioIA(n, alvoId = "negocio-ia") {
+  const area = document.getElementById(alvoId);
+  const receita = n.blocos.find((b) => b.tipo === "paises");
   const nota = `<div class="nota">Resumo elaborado com IA a partir do ${esc(n.fonte || "Formulário de Referência")}${n.atualizado ? `, em ${dataBR(n.atualizado)}` : ""};
     números como informados pela empresa. Os textos originais estão no fim da página.</div>`;
   area.innerHTML = n.blocos.map((b, i) => {
@@ -2680,8 +2685,13 @@ function desenharNegocioIA(n) {
       corpo = `<table class="tabela"><tr><th style="text-align:left">Unidade</th><th style="text-align:left">O que vende</th><th style="text-align:left">Para quem / canal</th></tr>
         ${b.linhas.map((l) => `<tr>${l.map((c, j) => `<td style="text-align:left;white-space:normal;vertical-align:top${j === 0 ? ";color:var(--ambar)" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table>` + corpo;
     } else if (b.tipo === "segmentos") corpo = tabelaSegmentos(b) + corpo;
+    else if (b.tipo === "paises") corpo = tabelaPaises(b) + corpo;
+    else if (b.tipo === "tabela") {
+      corpo = `<div class="rolagem"><table class="tabela"><tr>${b.colunas.map((c, j) => `<th style="text-align:${j === 0 ? "left" : "right"}">${c}</th>`).join("")}</tr>
+        ${b.linhas.map((l) => `<tr>${l.map((c, j) => `<td style="vertical-align:top;${j === 0 ? "text-align:left;white-space:nowrap;color:var(--ambar)" : "text-align:right"}${j > 0 && c.length > 30 ? ";white-space:normal;text-align:left;min-width:280px" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div>` + corpo;
+    }
     else if (b.tipo === "mapa") corpo = `<div class="cabecalho" style="margin:-4px 0 8px;gap:8px"><span class="sub" id="mapa-onde">Países com operação em laranja: clique num país para ver as unidades.</span>
-        <div class="seletor"><button id="mapa-voltar" style="display:none">← Mundo</button></div></div>
+        <div class="seletor"><button id="mapa-voltar" style="display:none">← Mundo</button>${receita ? `<button data-m="unidades" class="ativo">Unidades</button><button data-m="receita">Receita por país</button>` : ""}</div></div>
       <div style="display:flex;flex-wrap:wrap;gap:12px">
         <div id="mapa-unidades" style="flex:2 1 420px;height:420px;min-width:0"></div>
         <div style="flex:1 1 260px;min-width:0"><div id="lista-unidades"></div><div id="detalhe-unidade" style="margin-top:10px"></div></div>
@@ -2692,7 +2702,24 @@ function desenharNegocioIA(n) {
     return `<div class="painel"><h2>${esc(b.titulo)}</h2><div class="resumo">${corpo}</div>${i === 0 ? nota : ""}</div>`;
   }).join("");
   const mapa = n.blocos.find((b) => b.tipo === "mapa");
-  if (mapa) desenharMapaUnidades(mapa.pontos);
+  if (mapa) desenharMapaUnidades(mapa.pontos, receita);
+}
+
+// Receita pelo país do cliente (item 1.7 do formulário): regiões em negrito; % e variação são cálculos do site
+function tabelaPaises(b) {
+  const [a1, a0] = b.anos.length ? b.anos : ["ano", "ano anterior"];
+  const total = b.linhas.find((l) => l.codigo === "total");
+  const [t1, t0] = total ? total.valores : [0, 0];
+  const mi = (v) => num(v / 1000, 0);
+  return `<div class="rolagem"><table class="tabela">
+    <tr><th style="text-align:left">R$ milhões</th><th>${esc(a1)}</th><th title="cálculo: receita do país ÷ receita total">%</th><th>${esc(a0)}</th><th>%</th>
+      <th title="cálculo: ${esc(a1)} ÷ ${esc(a0)} − 1">Variação</th></tr>
+    ${b.linhas.map((l) => { const [v1, v0] = l.valores, forte = l.codigo === "região" || l.codigo === "total";
+      const varia = v0 ? (100 * v1) / v0 - 100 : null;
+      return `<tr style="${forte ? "font-weight:700;" : ""}${l.codigo === "região" ? "color:var(--ambar)" : ""}"><td style="text-align:left;${forte ? "" : "padding-left:16px"}">${esc(l.nome)}</td>
+        <td>${mi(v1)}</td><td>${t1 ? num((100 * v1) / t1, 1) + "%" : "—"}</td><td>${mi(v0)}</td><td>${t0 ? num((100 * v0) / t0, 1) + "%" : "—"}</td>
+        <td><span class="${varia < 0 ? "neg" : "pos"}">${varia == null ? "—" : (varia > 0 ? "+" : "") + num(varia, 1) + "%"}</span></td></tr>`; }).join("")}</table></div>
+    <div class="sub" style="margin:4px 0 8px">% e variação são cálculos do site. No mapa de "Onde produz", o botão "Receita por país" mostra esses números por país.</div>`;
 }
 
 function tabelaSegmentos(b) {
@@ -2728,7 +2755,7 @@ function simboloUnidade(tipo, vazio) {
 }
 
 let GEO_PAISES = null;
-async function desenharMapaUnidades(pontos) {
+async function desenharMapaUnidades(pontos, receita) {
   const caixa = document.getElementById("mapa-unidades");
   if (!caixa) return;
   if (!window.echarts) { caixa.innerHTML = `<p class="sub">Mapa indisponível.</p>`; return; }
@@ -2795,7 +2822,38 @@ async function desenharMapaUnidades(pontos) {
     lista.querySelectorAll("button").forEach((b, i) => b.addEventListener("click", () => mostrar(doPais[i])));
     g.on("click", (q) => { if (q.componentType === "series") mostrar(doPais[q.dataIndex]); });
   };
+  // Modo receita: países coloridos pela participação na receita (pelo país do cliente)
+  const modoReceita = () => {
+    voltar.style.display = "none";
+    detalhe.innerHTML = "";
+    g.off("click");
+    const [a1, a0] = receita.anos.length ? receita.anos : ["", ""];
+    const tot = (receita.linhas.find((l) => l.codigo === "total") || { valores: [0] }).valores[0];
+    const doPais = receita.linhas.filter((l) => /^[A-Z]{2}$/.test(l.codigo));
+    const outros = receita.linhas.filter((l) => l.codigo === "outros").reduce((s, l) => s + l.valores[0], 0);
+    const pct = (v) => (tot ? (100 * v) / tot : 0);
+    onde.textContent = `Receita ${a1} pelo país do cliente: quanto mais forte o laranja, maior a participação.`;
+    g.setOption({
+      tooltip: { ...dica, formatter: (q) => { const l = doPais.find((x) => x.codigo === q.name);
+        return l ? `${esc(nomePais(q.name))}<br>${a1}: R$ ${num(l.valores[0] / 1000, 0)} mi · ${num(pct(l.valores[0]), 1)}%<br>${a0}: R$ ${num(l.valores[1] / 1000, 0)} mi`
+          : `${esc(nomePais(q.name))}<br><span style="opacity:.7">sem receita informada por país</span>`; } },
+      visualMap: { min: 0, max: Math.max(...doPais.map((l) => pct(l.valores[0]))), left: 8, bottom: 8, itemHeight: 90, calculable: false,
+        text: ["% da receita", ""], textStyle: { color: cor("--texto-fraco"), fontSize: 10 }, inRange: { color: ["#4a3a12", ambar] } },
+      series: [{ type: "map", map: "mundo", roam: true, zoom: 1.15, center: [-20, 10], label: { show: false }, select: { disabled: true },
+        itemStyle: { areaColor: fundoPais, borderColor: bordaPais }, emphasis: { label: { show: false }, itemStyle: { areaColor: "#ffd46b" } },
+        data: doPais.map((l) => ({ name: l.codigo, value: pct(l.valores[0]) })) }],
+    }, true);
+    lista.innerHTML = `<div class="sub" style="margin-bottom:6px">Maiores destinos (${esc(a1)})</div>
+      <table class="tabela">${[...doPais].sort((x, y) => y.valores[0] - x.valores[0]).map((l) =>
+        `<tr><td style="text-align:left">${esc(nomePais(l.codigo))}</td><td>${num(pct(l.valores[0]), 1)}%</td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:6px">"Outros países" (${num(pct(outros), 1)}%) não aparecem no mapa porque a empresa não os detalha.</div>`;
+  };
   voltar.onclick = mundo;
+  const modos = document.querySelectorAll("#mapa-unidades").length && caixa.closest(".painel").querySelectorAll("button[data-m]");
+  (modos || []).forEach((b) => b.addEventListener("click", () => {
+    modos.forEach((x) => x.classList.toggle("ativo", x === b));
+    if (b.dataset.m === "receita") modoReceita(); else mundo();
+  }));
   mundo();
 }
 

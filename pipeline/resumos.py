@@ -13,7 +13,10 @@ resumos do Histórico do Formulário de Referência escritos com IA no chat de A
 E os resumos da subseção Negócio (conteudo/negocio/{TICKER}.md → site/dados/negocio_ia/{id}.json), em blocos "## Título":
 "Unidades de negócio" (linhas "- unidade | o que vende | para quem"), "Receita e resultado por segmento" (linha "Anos: 2025 | 2024" e linhas
 "- segmento | receita ano | receita ano anterior | resultado ano | resultado ano anterior", em R$ mil, como no formulário),
-"Onde produz" (linhas "- país ISO | cidade | tipo | latitude | longitude | situação | descrição") e os demais em texto.
+"Onde produz" (linhas "- país ISO | cidade | tipo | latitude | longitude | situação | descrição"), "Receita por país"
+(linha "Anos:" e linhas "- ISO ou região/outros/total | nome | valor ano | valor ano anterior", em R$ mil), tabelas simples
+(linha "Colunas: a | b | c" e linhas "- a | b | c") e os demais em texto. O Plano de negócios (conteudo/plano/{TICKER}.md →
+site/dados/plano_ia/{id}.json) usa o mesmo formato.
 Uso: py -m pipeline.resumos
 """
 
@@ -29,6 +32,8 @@ DIR_FONTE_TRAJ = RAIZ / "conteudo" / "trajetorias"
 DIR_SITE_TRAJ = DIR_DADOS_SITE / "trajetorias"
 DIR_FONTE_NEG = RAIZ / "conteudo" / "negocio"
 DIR_SITE_NEG = DIR_DADOS_SITE / "negocio_ia"
+# subseções da aba Negócio escritas em blocos: pasta em conteudo/ → pasta em site/dados/
+PASTAS_BLOCOS = {"negocio": "negocio_ia", "plano": "plano_ia"}
 
 
 def _inline(texto):
@@ -149,7 +154,18 @@ def negocio_de_md(md):
         tabela = [_celulas(l.strip()) for l in linhas if l.strip().startswith("- ") and "|" in l]
         resto = "\n".join(l for l in linhas if not (l.strip().startswith("- ") and "|" in l))
         bloco = {"titulo": titulo}
-        if titulo == "Unidades de negócio":
+        colunas = next((l.split(":", 1)[1] for l in linhas if l.strip().lower().startswith("colunas:")), None)
+        anos = next((l.split(":", 1)[1] for l in linhas if l.strip().lower().startswith("anos:")), "")
+        sem_meta = "\n".join(l for l in resto.splitlines() if not l.strip().lower().startswith(("colunas:", "anos:")))
+        if colunas is not None:
+            bloco.update(tipo="tabela", colunas=[_inline(c.strip()) for c in colunas.split("|")],
+                         linhas=[[_inline(c) for c in t] for t in tabela])
+            resto = sem_meta
+        elif titulo == "Receita por país":
+            bloco.update(tipo="paises", anos=[a.strip() for a in anos.split("|") if a.strip()],
+                         linhas=[{"codigo": t[0], "nome": t[1], "valores": [int(v) for v in t[2:4]]} for t in tabela])
+            resto = sem_meta
+        elif titulo == "Unidades de negócio":
             bloco.update(tipo="unidades", linhas=[[_inline(c) for c in t] for t in tabela])
         elif titulo == "Receita e resultado por segmento":
             anos = next((l.split(":", 1)[1] for l in linhas if l.strip().lower().startswith("anos:")), "")
@@ -168,18 +184,22 @@ def negocio_de_md(md):
 
 
 def gerar_negocios():
-    DIR_SITE_NEG.mkdir(parents=True, exist_ok=True)
-    gerados = set()
-    for arq in sorted(DIR_FONTE_NEG.glob("*.md")) if DIR_FONTE_NEG.exists() else []:
-        id_ = arq.stem.upper()
-        neg = negocio_de_md(arq.read_text(encoding="utf-8"))
-        (DIR_SITE_NEG / f"{id_}.json").write_text(json.dumps({"id": id_, **neg}, ensure_ascii=False, separators=(",", ":")),
+    total = 0
+    for fonte, destino in PASTAS_BLOCOS.items():
+        dir_fonte, dir_site = RAIZ / "conteudo" / fonte, DIR_DADOS_SITE / destino
+        dir_site.mkdir(parents=True, exist_ok=True)
+        gerados = set()
+        for arq in sorted(dir_fonte.glob("*.md")) if dir_fonte.exists() else []:
+            id_ = arq.stem.upper()
+            neg = negocio_de_md(arq.read_text(encoding="utf-8"))
+            (dir_site / f"{id_}.json").write_text(json.dumps({"id": id_, **neg}, ensure_ascii=False, separators=(",", ":")),
                                                   encoding="utf-8")
-        gerados.add(f"{id_}.json")
-    for velho in DIR_SITE_NEG.glob("*.json"):  # resumo apagado de conteudo/ sai do site
-        if velho.name not in gerados:
-            velho.unlink()
-    return len(gerados)
+            gerados.add(f"{id_}.json")
+        for velho in dir_site.glob("*.json"):  # resumo apagado de conteudo/ sai do site
+            if velho.name not in gerados:
+                velho.unlink()
+        total += len(gerados)
+    return total
 
 if __name__ == "__main__":
     gerar()

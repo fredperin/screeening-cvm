@@ -1,5 +1,5 @@
 # Negócio
-Fonte: Formulário de Referência 2026 (versão 11, entregue em 11/12/2026), itens 1.1 a 1.4 e 4.1
+Fonte: Formulário de Referência 2026 (versão 11, entregue em 11/12/2026), itens 1.1 a 1.4, 1.6, 1.7 e 4.1
 Atualizado em: 2026-12-13
 
 ## Em uma frase
@@ -17,6 +17,32 @@ Anos: 2025 | 2024
 - Distribuição | 831508 | 799835 | 178829 | 174847
 - Total | 9692948 | 10665110 | -156481 | 559667
 A empresa divulga só **dois segmentos** com números; as unidades Componentes Estruturais, Contratos de Manufatura e Energia & Descarbonização vêm somadas. Segundo o formulário, Componentes Estruturais e Contratos de Manufatura responderam por **82,4% da receita** de 2025, e a MWM (montagem, motores, geradores e peças) por **27%** (R$ 2,6 bilhões). O resultado do primeiro segmento em 2025 inclui **R$ 327 milhões de baixa de ativos** (impairment).
+
+## Receita por país
+Anos: 2025 | 2024
+- região | América do Norte | 3633507 | 4372499
+- US | Estados Unidos | 1981478 | 2462998
+- MX | México | 1593001 | 1852772
+- CA | Canadá | 59028 | 56729
+- região | América do Sul e Central | 4276939 | 4401945
+- BR | Brasil (país sede) | 3972079 | 4165743
+- outros | Outros países | 304860 | 236202
+- região | Europa | 1499734 | 1573245
+- GB | Reino Unido | 367571 | 325778
+- SE | Suécia | 145914 | 125047
+- NL | Países Baixos | 28718 | 236093
+- IT | Itália | 586924 | 508362
+- FR | França | 84804 | 95483
+- DE | Alemanha | 222619 | 209748
+- outros | Outros países | 63184 | 72734
+- região | Ásia, África e Oceania | 282768 | 317421
+- JP | Japão | 104323 | 155612
+- IN | Índia | 85788 | 40832
+- ZA | África do Sul | 20886 | 3185
+- CN | China | 34340 | 84393
+- outros | Outros países | 37431 | 33399
+- total | Total | 9692948 | 10665110
+Receita pelo país do **cliente** (item 1.7), não pelo país da fábrica. **59% da receita vem do exterior**, e só os **Estados Unidos** respondem por 20%: o ciclo de caminhões e máquinas da América do Norte pesa tanto quanto o do Brasil (41%). Na Europa, a Itália é o maior destino. A América do Norte caiu 17% e respondeu pela **maior parte da queda de 2025** (R$ 739 milhões dos R$ 972 milhões a menos; cálculos do site), período em que a empresa cita tarifas e o adiamento das regras de emissões nos EUA.
 
 ## Onde produz
 - BR | Joinville (SC) | fundicao | -26.30 | -48.85 | operando | **Sede e fundição.** Fabrica blocos e cabeçotes de motor e faz usinagem. Prepara internamente a sucata comprada no mercado. Recebe gás natural da Shell (terminal de Cabiúnas, RJ) pela SC-Gás.
@@ -39,6 +65,18 @@ A empresa divulga só **dois segmentos** com números; as unidades Componentes E
 - **Peças de reposição:** a Tupy estima ter **menos de 10%** do mercado brasileiro de peças para motores diesel, concentrada nos motores MWM (cerca de um terço desse mercado). É um mercado pulverizado, que compete em preço, disponibilidade e marca, contra o pós-venda das montadoras, distribuidores multimarcas e importados de baixo custo.
 - **Motores e geradores:** demanda por motores a gás e biometano, conversão de frotas a diesel e geradores para energia de reserva; o acordo com a Yuchai (2025) leva a Tupy a geradores de até 3 MW, como os de **data centers**.
 - **Clientes:** dois clientes do primeiro segmento somaram **33,4% da receita** de 2025 (19,2% e 14,2%); detalhes em Principais clientes.
+
+## Patentes e marcas
+Registros e **pedidos** de registro informados no item 1.6 (nem todos já concedidos). Mostram onde a empresa tem tecnologia própria:
+- **Ferro vermicular (CGI) para blocos e cabeçotes** — o núcleo: 4 patentes de ligas de ferro vermicular para blocos e cabeçotes, 2 internacionais (liga de alta resistência e alta condução de calor; molde e processo para peças de motor em ferro vermicular combinadas com peças de material composto) e 1 método de controle da fabricação. É o material que a Tupy foi a primeira a produzir em escala (2001).
+- **Outras ligas de ferro:** ferro cinzento de alta resistência para cabeçotes e motores (3) e ferro nodular fácil de usinar (1).
+- **Processo de fundição:** reaproveitamento da areia que sobra da fundição na moldagem e macharia; produção de peças de ferro por fundição contínua.
+- **Motor (MWM):** sistema de freio-motor com o cabeçote, pistões (2) e um dispositivo para montar e desmontar peças.
+- **Equipamentos:** desenhos de aparelhos de irrigação e de fertirrigação (motobombas).
+- **Baterias:** processo de reciclagem de baterias e de baterias de fosfato (pedido também nos EUA, China, Chile e Europa).
+- Em 2025 vieram mais **7 pedidos** (briquetes de biomassa, aparelho de análise de biogás, reciclagem de baterias).
+- **Marcas:** Tupy e Technocast (fundição); MWM, Motores MWM Brasil, MPower, Geradores/Generadores MWM, MWM Sprint, Acteon, Turbo Cooler, TR e Tractor (motores e geradores); Master Parts, Master Kit e Master Oil (peças e óleo de reposição).
+Leitura: a diferenciação protegida está concentrada nas **ligas e processos de ferro fundido para motores pesados**; nos negócios novos (baterias, biogás) os pedidos são recentes. Do lado dos fornecedores, a empresa diz ter **baixa dependência** de produtos patenteados ou exclusivos de um único fornecedor.
 
 ## Insumos e custos
 - **Sucata de ferro** é a principal matéria-prima. No Brasil, o preço é em reais e depende de oferta, demanda e frete; as **siderúrgicas disputam a mesma sucata**. Real mais fraco aumenta a exportação de aço e encarece a sucata de forma indireta. No México, a sucata segue o preço internacional e é comprada em grande parte **em dólar**.

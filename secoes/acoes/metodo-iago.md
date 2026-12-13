@@ -47,7 +47,40 @@ identificado, com a fonte e a versão do documento.
 - **Não acrescentar** fatos que não estão no formulário (conferir exemplos e detalhes técnicos antes de publicar).
 - Os textos originais do formulário ficam recolhidos no fim da subseção.
 
+- **Receita por país** (item 1.7): pelo país do **cliente**, não da fábrica; tabela com regiões e países, % e variação calculados
+  pelo site; o mapa tem o modo "Receita por país" (cor pela participação). Mostra de que economias o resultado depende.
+- **Patentes e marcas** (item 1.6, quadro de dependência de patentes e marcas): agrupar as patentes pela tecnologia que protegem e
+  dizer onde está a diferenciação frente aos concorrentes; separar registros de pedidos; listar as marcas por negócio.
+
+## 3. Plano de negócios (aba Negócio › Plano de negócios) — definido em 13/12/2026
+Fontes: itens 1.11 a 1.15, 2.10, 3.1, 3.2 e 4.1 (covenants) do Formulário de Referência. Blocos fixos:
+1. **Em uma frase**: para onde a empresa quer crescer e com que dinheiro.
+2. **Contratos novos e receitas projetadas**: tabela (fato relevante, o que foi contratado, começo, receita no pico); deixar claro
+   que são projeções da empresa e se ela informa desvio (item 3.2).
+3. **Investimentos (capex)**: realizado dos dois últimos anos e orçamento do ano, por finalidade (expansão × manutenção × outros);
+   variação calculada pelo site.
+4. **Pesquisa e novos produtos**: gasto em P&D, patentes pedidas e projetos pela maturidade (TRL) quando a empresa informa.
+5. **Aquisições, vendas e mudanças no negócio**: o que mudou nos últimos três anos (fatos antigos ficam na Trajetória).
+6. **Como o plano será financiado**: fonte dos recursos, dívida, covenants e restrições (waivers, garantias, limite de dividendos).
+Mesmo formato de arquivo do Negócio (conteudo/plano/{TICKER}.md), com tabelas "Colunas: a | b | c".
+
+## 3b. Principais clientes (aba Negócio › Principais clientes) — definido em 13/12/2026
+Fontes: itens 1.4 (canais), 1.5 (clientes acima de 10%), 2.1 (adiantamentos, provisão), 3.1 (clientes citados em fatos relevantes)
+e 4.1 (riscos ligados a clientes). Blocos fixos:
+1. **Em uma frase**: quão concentrada é a receita e quanto poder os clientes têm.
+2. **Concentração da receita**: tabela do item 1.5 e variação de cada cliente contra os demais (cálculos do site).
+3. **Quem são os clientes, por negócio**: tipo de cliente, canais, número de clientes ou pontos de venda; nomes **só quando a
+   empresa os divulga** (fatos relevantes, formulário); nunca deduzir quem é o "Cliente A".
+4. **Como é a relação**: duração, troca de fornecedor, entrega, adiantamentos, repasse de custos, risco de crédito.
+5. **O que pode dar errado com os clientes**: perda de cliente grande, pressão de preço, recall, mudança de tecnologia.
+Arquivo: conteudo/clientes/{TICKER}.md, mesmo formato dos outros blocos.
+
+## 4. Diretores (parte nova, a construir depois das subseções da aba Negócio) — pedido em 13/12/2026
+- **Perfis**: cada diretor e conselheiro relevante: cargo, currículo, por onde passou, tempo de casa, remuneração (itens 7 e 8 do FRE).
+- **Comentários**: leitura dos resultados pela diretoria a cada trimestre (item 2 do FRE e releases) somada ao panorama de cada
+  teleconferência de resultados.
+
 ## Próximas etapas do método (a definir com o usuário)
-- Plano de negócios, principais clientes, fatores de risco.
-- Management e governança (controle, administração, remuneração, histórico de decisões).
+- Riscos e regulação (itens 1.6, 1.8 e 4.1 a 4.3, com a regulação num bloco próprio).
+- Management e governança (controle, ASG 1.9, acordos de acionistas 1.13, histórico de decisões); ver parte 4.
 - Qualidade dos números (margens, retorno, endividamento, geração de caixa ao longo do tempo).
