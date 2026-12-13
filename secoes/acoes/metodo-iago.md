@@ -96,7 +96,7 @@ Fontes: itens 1.6 e 1.8 (regulação no Brasil e no exterior), 4.1 a 4.3 (riscos
 Arquivo: conteudo/riscos/{TICKER}.md.
 
 ## 4. Management (aba própria, ao lado de Negócio) — estrutura definida em 13/12/2026
-Subseções: **Governança**, **Diretores e conselheiros**, **Remuneração**, **Comentários da administração**.
+Subseções: **Governança**, **Diretores e conselheiros**, **Remuneração**. Os comentários da administração ficam na aba **Comentários**, ao lado.
 
 ### 4a. Governança — definido em 13/12/2026
 Fontes: itens 1.9 (ASG), 1.13 (acordos), 5.3 e 5.4 (integridade e mudanças), 6 (acionistas e grupo), 7.1 a 7.7 (órgãos,
@@ -137,18 +137,22 @@ pago (pago ÷ alvo, cálculo do site); Quanto ganha cada um; Alinhamento com o a
 (remuneração × resultado, custo das trocas, alinhamento).
 - Valores em R$ milhões com uma casa; nas tabelas usar hífen comum para negativos (o alinhamento numérico depende disso).
 
-### 4d. Comentários da administração — definido em 13/12/2026
-Fonte: item 2 (2.1 h e 2.2: receita, custos, outras despesas, resultado financeiro, impostos, caixa; 2.7 dividendos; 2.10 investimentos).
-Blocos fixos: Em uma frase (como a diretoria explica o ano); Receita (efeitos volume, preço e câmbio do item 2.2); Margem e custos;
-mudanças de plano (quando houver); Resultado financeiro e impostos; Caixa, dívida e dividendos (usos do caixa); Leitura (alocação de
-capital, execução, o que acompanhar).
-- Números "ajustados" da diretoria (EBITDA ajustado etc.) não entram: citar só que a diretoria usa medida própria.
-- Próxima etapa: comentários trimestrais (comentário do desempenho dos ITRs do ano corrente), com aprovação do usuário para baixar
-  os documentos; transcrição de teleconferência só se o usuário aprovar, como fonte da empresa e sinalizada.
+### 4d. Comentários (aba própria, ao lado de Management) — definido em 13/12/2026 (reorganizado no mesmo dia)
+Um conjunto de 4 blocos **por período**, com títulos "PERÍODO › Bloco" (ex.: "3T26 › Resumo", "2025 › Números"); no site, no canto
+superior esquerdo, um seletor Anual/Trimestral e uma lista única com os períodos daquele tipo (mais recente primeiro).
+1. **Resumo**: o período em poucas linhas, incluindo a leitura (o que melhorou, o que piorou, o que a diretoria avisa).
+2. **Números**: receita, margem bruta, EBITDA oficial (EBIT + D&A), lucro, caixa das operações, capex e dívida líquida (cálculo do
+   site) contra o mesmo período do ano anterior, com variação (cálculo do site). Tirados do JSON publicado da empresa, os mesmos das
+   abas Resultados e Indicadores. Margem em p.p.; variação "—" quando o sinal muda.
+3. **Comentários**: o que a diretoria disse (trimestres: apresentações de resultados enviadas à CVM, IPE "Apresentações a
+   analistas", baixando só as do ano e avisando o usuário; ano: item 2 do Formulário de Referência).
+4. **Promessas e entregas**: tabela "Promessa | Quando | Meta | Entregue até o período", com nota quando a meta muda de nome.
+- Números "ajustados" (EBITDA ajustado, alavancagem sobre ele) não entram; se a diretoria disser que um efeito é pontual, registrar.
+- Transcrição de teleconferência só se o usuário aprovar, como fonte da empresa e sinalizada.
 - **Leitura para o IAgo** (em todas as subseções de Management): alocação de capital, cumprir o que promete, alinhamento, estabilidade.
 
 ## Próximas etapas do método (a definir com o usuário)
-- Management: comentários trimestrais dos ITRs (parte 4d).
+- Management: atualizar os trimestres a cada resultado novo (parte 4d).
 - Qualidade dos números (margens, retorno, endividamento, geração de caixa ao longo do tempo).
 
 ## Projeto da skill IAgo (guardado em 13/12/2026 — desenvolver por partes, sem pressa)

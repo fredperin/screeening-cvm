@@ -2435,7 +2435,7 @@ let FC_SEL = "todos";
 let DIV_IFRS16 = false;
 let ABA_EMPRESA = "negocio";
 let NOTICIAS_CACHE = null;
-const ABAS_EMPRESA = [["negocio", "Negócio"], ["management", "Management"], ["eventos", "Eventos e notícias"], ["cotacao", "Cotação"], ["resultados", "Resultados"], ["graficos", "Indicadores"], ["dividendos", "Dividendos"], ["ajustes", "Histórico de ajustes"]];
+const ABAS_EMPRESA = [["negocio", "Negócio"], ["management", "Management"], ["comentarios", "Comentários"], ["eventos", "Eventos e notícias"], ["cotacao", "Cotação"], ["resultados", "Resultados"], ["graficos", "Indicadores"], ["dividendos", "Dividendos"], ["ajustes", "Histórico de ajustes"]];
 let JANELA_COTACAO = 5;
 const INFO_EMPRESA = {
   "Receita líquida": "receita", "Lucro bruto e margem bruta": "lucro_bruto", "EBITDA e margem EBITDA": "ebitda",
@@ -2557,13 +2557,21 @@ async function paginaEmpresa(id) {
       const val = await dados("dados/validacao.json").catch(() => null);
       desenharAjustes(emp, val);
     },
+    comentarios: () => {
+      // comentários da administração por período (trimestres pelas apresentações de resultados; anos pelo Formulário de Referência)
+      document.getElementById("aba-empresa").innerHTML = `<div id="blocos-com"></div>`;
+      if (comentariosIA) desenharPorPeriodo(comentariosIA, "blocos-com");
+      else document.getElementById("blocos-com").innerHTML = `<div class="painel"><p class="sub">Ainda não há comentários da administração
+        resumidos para esta empresa (a Tupy é o modelo).</p></div>`;
+    },
     management: () => {
       document.getElementById("aba-empresa").innerHTML = `
         <div class="seletor seletor-editoria" id="sub-mgt" style="margin:0 0 12px">${SUBSECOES_MGT.map(([k, r]) => `<button data-k="${k}" class="${k === SUB_MGT ? "ativo" : ""}">${r}</button>`).join("")}</div>
         <div class="grade grade-empilhada" id="blocos-mgt"></div>`;
       const desenhar = () => {
-        const dadosSub = { governanca: governancaIA, diretores: diretoresIA, remuneracao: remuneracaoIA, comentarios: comentariosIA }[SUB_MGT];
-        if (dadosSub) desenharNegocioIA(dadosSub, "blocos-mgt");
+        const dadosSub = { governanca: governancaIA, diretores: diretoresIA, remuneracao: remuneracaoIA }[SUB_MGT];
+        if (dadosSub && dadosSub.blocos.some((b) => / › /.test(b.titulo))) desenharPorPeriodo(dadosSub, "blocos-mgt");
+        else if (dadosSub) desenharNegocioIA(dadosSub, "blocos-mgt");
         else document.getElementById("blocos-mgt").innerHTML = `<div class="painel"><p class="sub">Ainda não há resumo desta parte para esta empresa
           (a Tupy é o modelo). Acionistas e administradores estão na ficha, em Negócio › Sobre a empresa.</p></div>`;
       };
@@ -2671,9 +2679,9 @@ const SECOES_NEG = {
 };
 let SUB_NEG = "sobre";
 // Aba Management: governança, pessoas, remuneração e comentários da administração (resumos por IA do Formulário de Referência)
-const SUBSECOES_MGT = [["governanca", "Governança"], ["diretores", "Diretores e conselheiros"], ["remuneracao", "Remuneração"],
-  ["comentarios", "Comentários da administração"]];
+const SUBSECOES_MGT = [["governanca", "Governança"], ["diretores", "Diretores e conselheiros"], ["remuneracao", "Remuneração"]];
 let SUB_MGT = "governanca";
+let PER_MGT = null;  // período escolhido em Comentários da administração (ex.: "3T26" ou "2025")
 
 function desenharResumoAprofundado(resumo) {
   document.getElementById("resumo-aprofundado").innerHTML = resumo && resumo.html ? `<div class="painel secao resumo" style="margin-bottom:14px">
@@ -2719,7 +2727,7 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
     else if (b.tipo === "tabela") {
       // coluna numérica (números, %, x, datas, traço) alinha à direita; texto à esquerda
       const semTag = (c) => c.replace(/<[^>]+>/g, "").trim();
-      const numerica = b.colunas.map((_, j) => j > 0 && b.linhas.every((l) => /^[-—+()\d.,%x\s/R$]*$/.test(semTag(l[j] || ""))));
+      const numerica = b.colunas.map((_, j) => j > 0 && b.linhas.every((l) => /^[-—+()\d.,%x\s/R$]*$/.test(semTag(l[j] || "").replace(/p\.p\./g, ""))));
       const alinha = (j) => (numerica[j] ? "right" : "left");
       corpo = `<div class="rolagem"><table class="tabela"><tr>${b.colunas.map((c, j) => `<th style="text-align:${alinha(j)};white-space:normal;vertical-align:bottom">${c}</th>`).join("")}</tr>
         ${b.linhas.map((l) => `<tr>${l.map((c, j) => `<td style="vertical-align:top;text-align:${alinha(j)};${j === 0 ? "white-space:nowrap;color:var(--ambar)" : "white-space:normal"}${j > 0 && semTag(c).length > 30 ? ";min-width:240px" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div>` + corpo;
@@ -2751,6 +2759,32 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
     const linhaLista = n.blocos.filter((b) => b.tipo === "pessoas").flatMap((b) => b.linhas).find((l) => semTagP(l[0]) === a.dataset.nome);
     abrirCurriculo(cvs.find((c) => c.nome === a.dataset.nome), linhaLista, blocoCv && blocoCv.html);
   }));
+}
+
+// Blocos por período ("3T26 › Resumo", "2025 › Números"...): seletores Trimestre/Ano e período no canto superior direito
+function desenharPorPeriodo(n, alvoId) {
+  const area = document.getElementById(alvoId);
+  const periodos = [...new Set(n.blocos.map((b) => b.titulo.split(" › ")[0]))];
+  const tipo = (p) => (/^\dT\d\d$/.test(p) ? "tri" : "ano");
+  if (!periodos.includes(PER_MGT)) PER_MGT = periodos[0];
+  const desenhar = () => {
+    const t = tipo(PER_MGT);
+    const opcoes = periodos.filter((p) => tipo(p) === t);
+    area.innerHTML = `<div style="display:flex;justify-content:flex-start;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px">
+        <div class="seletor" id="per-tipo">${[["ano", "Anual"], ["tri", "Trimestral"]].map(([k, r]) =>
+          `<button data-t="${k}" class="${k === t ? "ativo" : ""}" ${periodos.some((p) => tipo(p) === k) ? "" : "disabled"}>${r}</button>`).join("")}</div>
+        <select class="filtro" id="per-sel" aria-label="Período" style="max-width:140px">${opcoes.map((p) =>
+          `<option value="${esc(p)}" ${p === PER_MGT ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+      </div><div class="grade grade-empilhada" id="blocos-periodo"></div>`;
+    desenharNegocioIA({ ...n, blocos: n.blocos.filter((b) => b.titulo.split(" › ")[0] === PER_MGT)
+      .map((b) => ({ ...b, titulo: b.titulo.split(" › ").slice(1).join(" › ") })) }, "blocos-periodo");
+    area.querySelector("#per-tipo").addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b || b.disabled) return;
+      PER_MGT = periodos.find((p) => tipo(p) === b.dataset.t); desenhar();
+    });
+    area.querySelector("#per-sel").addEventListener("change", (ev) => { PER_MGT = ev.target.value; desenhar(); });
+  };
+  desenhar();
 }
 
 // Janela do currículo (70% da tela, fundo desfocado): formação e trajetória em ordem cronológica
