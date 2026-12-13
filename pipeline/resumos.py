@@ -10,6 +10,10 @@ Formato do .md: primeira linha "# Título"; linha opcional "Atualizado em: AAAA-
 Também converte as linhas do tempo da trajetória (conteudo/trajetorias/{TICKER}.md → site/dados/trajetorias/{id}.json),
 resumos do Histórico do Formulário de Referência escritos com IA no chat de Ações. Formato do .md: "Fonte: ...",
 "Atualizado em: AAAA-MM-DD" e um evento por linha "- <data> | <texto com **negrito**>", em ordem cronológica.
+E os resumos da subseção Negócio (conteudo/negocio/{TICKER}.md → site/dados/negocio_ia/{id}.json), em blocos "## Título":
+"Unidades de negócio" (linhas "- unidade | o que vende | para quem"), "Receita e resultado por segmento" (linha "Anos: 2025 | 2024" e linhas
+"- segmento | receita ano | receita ano anterior | resultado ano | resultado ano anterior", em R$ mil, como no formulário),
+"Onde produz" (linhas "- país ISO | cidade | tipo | latitude | longitude | situação | descrição") e os demais em texto.
 Uso: py -m pipeline.resumos
 """
 
@@ -23,6 +27,8 @@ DIR_FONTE = RAIZ / "conteudo" / "resumos"
 DIR_SITE = DIR_DADOS_SITE / "resumos"
 DIR_FONTE_TRAJ = RAIZ / "conteudo" / "trajetorias"
 DIR_SITE_TRAJ = DIR_DADOS_SITE / "trajetorias"
+DIR_FONTE_NEG = RAIZ / "conteudo" / "negocio"
+DIR_SITE_NEG = DIR_DADOS_SITE / "negocio_ia"
 
 
 def _inline(texto):
@@ -82,6 +88,7 @@ def gerar():
             velho.unlink()
     print(f"✅ resumos aprofundados: {len(gerados)}")
     print(f"✅ linhas do tempo da trajetória: {gerar_trajetorias()}")
+    print(f"✅ resumos da subseção Negócio: {gerar_negocios()}")
     return len(gerados)
 
 
@@ -115,6 +122,64 @@ def gerar_trajetorias():
             velho.unlink()
     return len(gerados)
 
+
+
+def _celulas(linha):
+    return [c.strip() for c in linha[2:].split("|")]
+
+
+def negocio_de_md(md):
+    fonte, atualizado, blocos, atual = None, None, [], None
+    for linha in md.splitlines():
+        l = linha.strip()
+        if l.startswith("# ") and not blocos and atual is None:
+            continue
+        if atual is None and l.lower().startswith("fonte:"):
+            fonte = l.split(":", 1)[1].strip()
+        elif atual is None and l.lower().startswith("atualizado em:"):
+            atualizado = l.split(":", 1)[1].strip()
+        elif l.startswith("## "):
+            atual = {"titulo": l[3:].strip(), "linhas": []}
+            blocos.append(atual)
+        elif atual is not None:
+            atual["linhas"].append(linha)
+    saida = []
+    for b in blocos:
+        titulo, linhas = b["titulo"], b["linhas"]
+        tabela = [_celulas(l.strip()) for l in linhas if l.strip().startswith("- ") and "|" in l]
+        resto = "\n".join(l for l in linhas if not (l.strip().startswith("- ") and "|" in l))
+        bloco = {"titulo": titulo}
+        if titulo == "Unidades de negócio":
+            bloco.update(tipo="unidades", linhas=[[_inline(c) for c in t] for t in tabela])
+        elif titulo == "Receita e resultado por segmento":
+            anos = next((l.split(":", 1)[1] for l in linhas if l.strip().lower().startswith("anos:")), "")
+            resto = "\n".join(l for l in resto.splitlines() if not l.strip().lower().startswith("anos:"))
+            bloco.update(tipo="segmentos", anos=[a.strip() for a in anos.split("|") if a.strip()],
+                         linhas=[{"segmento": t[0], "valores": [int(v) for v in t[1:5]]} for t in tabela])
+        elif titulo == "Onde produz":
+            bloco.update(tipo="mapa", pontos=[{"pais": t[0], "cidade": t[1], "tipo": t[2], "lat": float(t[3]), "lon": float(t[4]),
+                                               "situacao": t[5], "html": _inline(t[6])} for t in tabela])
+        else:
+            bloco["tipo"] = "texto"
+            resto = linhas and "\n".join(linhas) or ""
+        bloco["html"] = markdown_para_html(resto)[2] if resto.strip() else ""
+        saida.append(bloco)
+    return {"fonte": fonte, "atualizado": atualizado, "blocos": saida}
+
+
+def gerar_negocios():
+    DIR_SITE_NEG.mkdir(parents=True, exist_ok=True)
+    gerados = set()
+    for arq in sorted(DIR_FONTE_NEG.glob("*.md")) if DIR_FONTE_NEG.exists() else []:
+        id_ = arq.stem.upper()
+        neg = negocio_de_md(arq.read_text(encoding="utf-8"))
+        (DIR_SITE_NEG / f"{id_}.json").write_text(json.dumps({"id": id_, **neg}, ensure_ascii=False, separators=(",", ":")),
+                                                  encoding="utf-8")
+        gerados.add(f"{id_}.json")
+    for velho in DIR_SITE_NEG.glob("*.json"):  # resumo apagado de conteudo/ sai do site
+        if velho.name not in gerados:
+            velho.unlink()
+    return len(gerados)
 
 if __name__ == "__main__":
     gerar()

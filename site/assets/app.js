@@ -2465,11 +2465,12 @@ async function paginaEmpresa(id) {
   ULTIMO_DIV = null;
   const calendario = await dados("dados/calendario_resultados.json").catch(() => null);
   const proxResultado = calendario ? calendario.empresas.find((l) => l.id === id) : null;
-  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria] = await Promise.all([
+  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA] = await Promise.all([
     dados(`dados/empresas/${id}.json`), dados("dados/mercado.json").catch(() => ({ empresas: [] })),
     dados(`dados/proventos/${id}.json`).catch(() => null), dados(`dados/fichas/${id}.json`).catch(() => null),
     dados(`dados/eventos/${id}.json`).catch(() => null), dados(`dados/negocio/${id}.json`).catch(() => null),
     dados(`dados/resumos/${id}.json`).catch(() => null), dados(`dados/trajetorias/${id}.json`).catch(() => null),
+    dados(`dados/negocio_ia/${id}.json`).catch(() => null),
   ]);
   // atalho para os dados operacionais do setor da empresa (Empresas > Operacional), se ela estiver ligada a algum
   const op = await dados("dados/operacional.json").catch(() => null);
@@ -2563,9 +2564,14 @@ async function paginaEmpresa(id) {
           desenharFicha(ficha);
           desenharResumoAprofundado(resumo);
           desenharTrajetoria(trajetoria);
+        } else if (SUB_NEG === "negocio" && negocioIA) {
+          alvo.innerHTML = `<div class="grade grade-empilhada" id="negocio-ia"></div>
+            <div class="grade grade-empilhada" id="secoes-fre" style="margin-top:14px"></div>`;
+          desenharNegocioIA(negocioIA);
         } else alvo.innerHTML = `<div class="grade grade-empilhada" id="secoes-fre"></div>`;
-        // com a linha do tempo, o Histórico original do formulário fica recolhido embaixo
-        desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"), SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length);
+        // com o resumo (linha do tempo ou Negócio), os textos originais do formulário ficam recolhidos embaixo
+        const comResumo = (SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length) || (SUB_NEG === "negocio" && negocioIA);
+        desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"), comResumo);
       };
       document.getElementById("sub-neg").addEventListener("click", (ev) => {
         const b = ev.target.closest("button"); if (!b) return;
@@ -2661,6 +2667,136 @@ function desenharSecoesFRE(neg, titulos, alvo, recolhido) {
     ? `<div class="painel"><details><summary class="sub" style="cursor:pointer">${esc(s.titulo)} — texto original do formulário</summary>
         <div style="margin-top:8px">${corpo(s)}</div></details></div>`
     : `<div class="painel"><h2>${esc(s.titulo)}</h2>${corpo(s)}</div>`).join("");
+}
+
+// Subseção Negócio com resumo escrito com IA (conteudo/negocio/{TICKER}.md): blocos fixos, tabelas e mapa das unidades
+function desenharNegocioIA(n) {
+  const area = document.getElementById("negocio-ia");
+  const nota = `<div class="nota">Resumo elaborado com IA a partir do ${esc(n.fonte || "Formulário de Referência")}${n.atualizado ? `, em ${dataBR(n.atualizado)}` : ""};
+    números como informados pela empresa. Os textos originais estão no fim da página.</div>`;
+  area.innerHTML = n.blocos.map((b, i) => {
+    let corpo = b.html || "";
+    if (b.tipo === "unidades") {
+      corpo = `<table class="tabela"><tr><th style="text-align:left">Unidade</th><th style="text-align:left">O que vende</th><th style="text-align:left">Para quem / canal</th></tr>
+        ${b.linhas.map((l) => `<tr>${l.map((c, j) => `<td style="text-align:left;white-space:normal;vertical-align:top${j === 0 ? ";color:var(--ambar)" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table>` + corpo;
+    } else if (b.tipo === "segmentos") corpo = tabelaSegmentos(b) + corpo;
+    else if (b.tipo === "mapa") corpo = `<div class="cabecalho" style="margin:-4px 0 8px;gap:8px"><span class="sub" id="mapa-onde">Países com operação em laranja: clique num país para ver as unidades.</span>
+        <div class="seletor"><button id="mapa-voltar" style="display:none">← Mundo</button></div></div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px">
+        <div id="mapa-unidades" style="flex:2 1 420px;height:420px;min-width:0"></div>
+        <div style="flex:1 1 260px;min-width:0"><div id="lista-unidades"></div><div id="detalhe-unidade" style="margin-top:10px"></div></div>
+      </div>
+      <div class="sub" style="margin-top:6px">${Object.entries(TIPOS_UNIDADE).filter(([k]) => b.pontos.some((p) => p.tipo === k))
+        .map(([k, [nome]]) => `${simboloUnidade(k)} ${nome}`).join(" &nbsp; ")} &nbsp; ${simboloUnidade("fundicao", true)} em construção</div>
+      <div class="nota">Posição de cada unidade pela cidade informada no formulário. Mapa: Natural Earth (domínio público).</div>`;
+    return `<div class="painel"><h2>${esc(b.titulo)}</h2><div class="resumo">${corpo}</div>${i === 0 ? nota : ""}</div>`;
+  }).join("");
+  const mapa = n.blocos.find((b) => b.tipo === "mapa");
+  if (mapa) desenharMapaUnidades(mapa.pontos);
+}
+
+function tabelaSegmentos(b) {
+  const [a1, a0] = b.anos.length ? b.anos : ["ano", "ano anterior"];
+  const total = b.linhas.find((l) => /^total/i.test(l.segmento));
+  const recTotal = total ? total.valores[0] : b.linhas.reduce((s, l) => s + l.valores[0], 0);
+  const mi = (v) => `<span class="${v < 0 ? "neg" : ""}">${num(v / 1000, 0)}</span>`;
+  const mg = (r, v) => (r ? `<span class="${v < 0 ? "neg" : ""}">${num((100 * v) / r, 1)}%</span>` : "—");
+  return `<div class="rolagem"><table class="tabela">
+    <tr><th style="text-align:left">R$ milhões</th><th>Receita ${esc(a1)}</th><th title="cálculo: receita do segmento ÷ receita total">% da receita</th>
+      <th>Resultado ${esc(a1)}</th><th title="cálculo: resultado antes do resultado financeiro ÷ receita">Margem ${esc(a1)}</th>
+      <th>Receita ${esc(a0)}</th><th>Resultado ${esc(a0)}</th><th title="cálculo: resultado antes do resultado financeiro ÷ receita">Margem ${esc(a0)}</th></tr>
+    ${b.linhas.map((l) => { const [r1, r0, e1, e0] = l.valores, t = l === total;
+      return `<tr${t ? ' style="font-weight:700"' : ""}><td style="text-align:left;white-space:normal">${esc(l.segmento)}</td><td>${mi(r1)}</td><td>${num((100 * r1) / recTotal, 1)}%</td>
+        <td>${mi(e1)}</td><td>${mg(r1, e1)}</td><td>${mi(r0)}</td><td>${mi(e0)}</td><td>${mg(r0, e0)}</td></tr>`; }).join("")}</table></div>
+    <div class="sub" style="margin:4px 0 8px">Resultado = resultado antes do resultado financeiro e dos impostos, como na tabela de segmentos do formulário (item 1.3).
+      % da receita e margem são cálculos do site (passe o mouse no título da coluna).</div>`;
+}
+
+const TIPOS_UNIDADE = {
+  fundicao: ["Fundição", "circle"], motores: ["Motores, montagem e equipamentos", "rect"], distribuicao: ["Centro de distribuição", "diamond"],
+  bioplanta: ["Bioplanta", "triangle"], comercial: ["Escritório comercial", "pin"],
+};
+// Mesmo símbolo do mapa, em SVG, para a legenda e a lista
+function simboloUnidade(tipo, vazio) {
+  const f = vazio ? "none" : "var(--ambar)", e = 'stroke="var(--ambar)" stroke-width="1.6"';
+  const forma = {
+    circle: `<circle cx="6" cy="6" r="4.6" fill="${f}" ${e}/>`, rect: `<rect x="1.6" y="1.6" width="8.8" height="8.8" fill="${f}" ${e}/>`,
+    diamond: `<polygon points="6,0.8 11.2,6 6,11.2 0.8,6" fill="${f}" ${e}/>`, triangle: `<polygon points="6,1 11.2,10.8 0.8,10.8" fill="${f}" ${e}/>`,
+    pin: `<path d="M6 11.4 C3 7.6 1.6 6 1.6 4.4 A4.4 4.4 0 0 1 10.4 4.4 C10.4 6 9 7.6 6 11.4 Z" fill="${f}" ${e}/>`,
+  }[(TIPOS_UNIDADE[tipo] || TIPOS_UNIDADE.fundicao)[1]];
+  return `<svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px">${forma}</svg>`;
+}
+
+let GEO_PAISES = null;
+async function desenharMapaUnidades(pontos) {
+  const caixa = document.getElementById("mapa-unidades");
+  if (!caixa) return;
+  if (!window.echarts) { caixa.innerHTML = `<p class="sub">Mapa indisponível.</p>`; return; }
+  try {
+    if (!GEO_PAISES) { GEO_PAISES = await fetch("assets/paises.geojson").then((r) => r.json()); echarts.registerMap("mundo", GEO_PAISES); }
+  } catch (e) { caixa.innerHTML = `<p class="sub">Mapa indisponível.</p>`; return; }
+  if (!document.body.contains(caixa)) return;
+  const css = getComputedStyle(document.documentElement), cor = (v) => css.getPropertyValue(v).trim();
+  const ambar = cor("--ambar"), fundoPais = "#1a212b", bordaPais = "#2c3644";
+  const nomePais = (iso) => ((GEO_PAISES.features.find((f) => f.properties.name === iso) || { properties: { nome: iso } }).properties.nome);
+  const paises = [...new Set(pontos.map((p) => p.pais))];
+  const lista = document.getElementById("lista-unidades"), detalhe = document.getElementById("detalhe-unidade");
+  const onde = document.getElementById("mapa-onde"), voltar = document.getElementById("mapa-voltar");
+  const g = echarts.init(caixa);
+  graficos.push(g);
+  const dica = { backgroundColor: cor("--painel-2"), borderColor: cor("--borda"), textStyle: { color: cor("--texto"), fontFamily: "JetBrains Mono, monospace", fontSize: 12 } };
+  const mostrar = (p) => {
+    detalhe.innerHTML = `<div class="painel" style="background:var(--painel-2);margin:0">
+      <div style="color:var(--ambar);font-weight:700">${simboloUnidade(p.tipo, p.situacao !== "operando")} ${esc(p.cidade)} · ${esc(nomePais(p.pais))}</div>
+      <div class="sub" style="margin:2px 0 6px">${esc((TIPOS_UNIDADE[p.tipo] || [p.tipo])[0])} · ${esc(p.situacao)}</div>
+      <div style="line-height:1.6">${p.html}</div></div>`;
+    lista.querySelectorAll("button").forEach((b) => b.classList.toggle("ativo", b.dataset.c === p.cidade));
+  };
+  const mundo = () => {
+    voltar.style.display = "none";
+    onde.textContent = "Países com operação em laranja: clique num país para ver as unidades.";
+    detalhe.innerHTML = "";
+    g.off("click");
+    g.setOption({
+      tooltip: { ...dica, formatter: (q) => `${esc(nomePais(q.name))}${paises.includes(q.name) ? ` · ${pontos.filter((p) => p.pais === q.name).length} unidade(s)` : ""}` },
+      geo: { map: "mundo", roam: true, zoom: 1.15, center: [-20, 10], tooltip: { show: true }, label: { show: false },
+        itemStyle: { areaColor: fundoPais, borderColor: bordaPais }, emphasis: { label: { show: false }, itemStyle: { areaColor: "#232c38" } },
+        select: { disabled: true },
+        regions: paises.map((iso) => ({ name: iso, itemStyle: { areaColor: ambar, borderColor: ambar }, emphasis: { itemStyle: { areaColor: "#ffd46b" } } })) },
+      series: [],
+    }, true);
+    lista.innerHTML = `<div class="sub" style="margin-bottom:6px">Países com operação</div><div class="seletor" style="flex-wrap:wrap">${paises.map((iso) =>
+      `<button data-p="${esc(iso)}">${esc(nomePais(iso))} · ${pontos.filter((p) => p.pais === iso).length}</button>`).join("")}</div>`;
+    lista.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => pais(b.dataset.p)));
+    g.on("click", (q) => { if (q.componentType === "geo" && paises.includes(q.name)) pais(q.name); });
+  };
+  const pais = (iso) => {
+    const doPais = pontos.filter((p) => p.pais === iso);
+    if (!echarts.getMap("pais-" + iso)) {
+      echarts.registerMap("pais-" + iso, { type: "FeatureCollection", features: GEO_PAISES.features.filter((f) => f.properties.name === iso) });
+    }
+    voltar.style.display = "";
+    onde.textContent = `${nomePais(iso)}: clique numa unidade para ver o que ela faz.`;
+    detalhe.innerHTML = "";
+    g.off("click");
+    g.setOption({
+      tooltip: { ...dica, formatter: (q) => (q.componentType === "series" ? `${esc(q.name)}<br>${esc((TIPOS_UNIDADE[doPais[q.dataIndex].tipo] || [""])[0])}` : "") },
+      geo: { map: "pais-" + iso, roam: true, layoutCenter: ["50%", "50%"], layoutSize: "92%", tooltip: { show: false },
+        itemStyle: { areaColor: "#151c25", borderColor: ambar, borderWidth: 1.2 }, emphasis: { disabled: true }, select: { disabled: true } },
+      series: [{ type: "scatter", coordinateSystem: "geo", symbolSize: 13, labelLayout: { hideOverlap: true },
+        label: { show: true, position: "right", formatter: "{b}", color: cor("--texto"), fontFamily: "JetBrains Mono, monospace", fontSize: 11 },
+        emphasis: { scale: 1.4 },
+        data: doPais.map((p) => ({ name: p.cidade, value: [p.lon, p.lat], symbol: (TIPOS_UNIDADE[p.tipo] || TIPOS_UNIDADE.fundicao)[1],
+          itemStyle: { color: p.situacao === "operando" ? ambar : "rgba(0,0,0,0)", borderColor: ambar, borderWidth: 2 } })) }],
+    }, true);
+    lista.innerHTML = `<div class="sub" style="margin-bottom:6px">Unidades em ${esc(nomePais(iso))}</div>
+      <div class="seletor" style="flex-direction:column;align-items:stretch">${doPais.map((p) =>
+        `<button data-c="${esc(p.cidade)}" style="text-align:left">${simboloUnidade(p.tipo, p.situacao !== "operando")} ${esc(p.cidade)} <span class="sub">· ${esc((TIPOS_UNIDADE[p.tipo] || [p.tipo])[0])}${p.situacao !== "operando" ? ` (${esc(p.situacao)})` : ""}</span></button>`).join("")}</div>`;
+    lista.querySelectorAll("button").forEach((b, i) => b.addEventListener("click", () => mostrar(doPais[i])));
+    g.on("click", (q) => { if (q.componentType === "series") mostrar(doPais[q.dataIndex]); });
+  };
+  voltar.onclick = mundo;
+  mundo();
 }
 
 // Linha do tempo da trajetória: resumo do Histórico do formulário escrito com IA (conteudo/trajetorias/{TICKER}.md)
