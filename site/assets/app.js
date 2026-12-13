@@ -2601,6 +2601,12 @@ function desenharEventos(eventos, filtro) {
     : `<p class="sub">Nenhum documento desse tipo nos últimos 3 anos.</p>`;
 }
 
+// O link do FRE nos dados abertos da CVM baixa o pacote técnico (ZIP com XML); para ler, abre a página do formulário no RAD
+function linkLeituraFRE(link) {
+  const m = /NumeroSequencialDocumento=(\d+)/.exec(link || "");
+  return m ? `https://www.rad.cvm.gov.br/ENET/frmGerenciaPaginaFRE.aspx?NumeroSequencialDocumento=${m[1]}&CodigoTipoInstituicao=2` : link;
+}
+
 function desenharNegocio(neg, resumo) {
   const r = document.getElementById("resumo-aprofundado");
   r.innerHTML = resumo && resumo.html ? `<div class="painel secao resumo" style="margin-bottom:14px">
@@ -2614,7 +2620,7 @@ function desenharNegocio(neg, resumo) {
   area.innerHTML = `<h2>Negócio — trechos do Formulário de Referência</h2>
     ${neg.secoes.map((s, i) => `<details ${i === 0 ? "open" : ""} style="margin:6px 0">
       <summary style="cursor:pointer;color:var(--ambar)">${esc(s.titulo)}</summary>
-      <div style="margin-top:8px">${paragrafos(s.texto)}${s.cortado ? `<p class="sub">… trecho. <a href="${esc(neg.link)}" target="_blank" rel="noopener">Leia a seção completa no formulário</a>.</p>` : ""}</div>
+      <div style="margin-top:8px">${paragrafos(s.texto)}${s.cortado ? `<p class="sub">… trecho. <a href="${esc(linkLeituraFRE(neg.link))}" target="_blank" rel="noopener">Leia a seção completa no formulário</a>.</p>` : ""}</div>
     </details>`).join("")}
     <div class="nota">Texto da própria empresa, extraído do ${esc(neg.fonte)} entregue à CVM, sem edição.</div>`;
 }
@@ -2632,7 +2638,7 @@ function desenharFicha(f) {
     <h2>Sobre a empresa</h2>
     ${f.descricao ? `<p style="margin:0 0 8px;line-height:1.6">${esc(f.descricao)}</p>` : ""}
     <div class="nota">${[f.segmento, f.site ? `<a href="${esc(/^https?:/i.test(f.site) ? f.site : "https://" + f.site)}" target="_blank" rel="noopener">${esc(f.site)}</a>` : null,
-      f.fre ? `<a href="${esc(f.fre.link)}" target="_blank" rel="noopener">Formulário de Referência ${esc(f.fre.referencia.slice(0, 4))} (v${esc(f.fre.versao)})</a>` : null].filter(Boolean).join(" · ")}</div>
+      f.fre ? `<a href="${esc(linkLeituraFRE(f.fre.link))}" target="_blank" rel="noopener">Formulário de Referência ${esc(f.fre.referencia.slice(0, 4))} (v${esc(f.fre.versao)})</a>` : null].filter(Boolean).join(" · ")}</div>
     <div class="grade-cartoes" style="margin-top:10px">
       ${cartao("Free float", f.free_float != null ? `${num(f.free_float, 1)}%` : "—", "ações em circulação")}
       ${cartao("Acionistas", f.base_acionistas ? n0((f.base_acionistas.pf || 0) + (f.base_acionistas.pj || 0) + (f.base_acionistas.institucionais || 0)) : "—",
