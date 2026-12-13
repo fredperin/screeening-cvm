@@ -48,7 +48,10 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
   (EV/EBITDA); setores das holdings unificados; setores com menos de 3 empresas fora da tabela de setores; prêmio de risco só com histórico.
 
 ## Pendentes da seção
-- Trajetória: feita só para TUPY3; demais empresas sob demanda.
+- Aba Negócio da TUPY3 como modelo (13/12/2026): Sobre a empresa (Trajetória), Negócio (mapa, receita por país, patentes), Plano
+  de negócios, Principais clientes e Riscos e regulação (a última só local até a publicação). Demais empresas só pela skill IAgo.
+- **Projeto IAgo guardado** (secoes/acoes/metodo-iago.md, fim): skill que replica o modelo para ~80 empresas, um setor por vez,
+  com profundidade por setor e no ritmo de aprendizado do usuário; não começar sem pedido.
 - Aba Negócio: texto completo do FRE (hoje trechos de 3.000 caracteres) e limpeza dos defeitos do PDF; seções novas (comentários dos diretores etc.); resumo por IA.
 - Painel de indicadores na aba Resultados (espaço reservado; lembrete 1).
 - Bancos: juros por banco e métricas (lembrete 2) e seções da DRE dos bancos (lembrete 3).

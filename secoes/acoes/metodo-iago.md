@@ -75,12 +75,62 @@ e 4.1 (riscos ligados a clientes). Blocos fixos:
 5. **O que pode dar errado com os clientes**: perda de cliente grande, pressão de preço, recall, mudança de tecnologia.
 Arquivo: conteudo/clientes/{TICKER}.md, mesmo formato dos outros blocos.
 
+## 3c. Riscos e regulação (aba Negócio › Riscos e regulação) — definido em 13/12/2026
+Fontes: itens 1.6 e 1.8 (regulação no Brasil e no exterior), 4.1 a 4.3 (riscos, os cinco principais, riscos de mercado), 4.4, 4.5 e
+4.7 (processos e contingências). Blocos fixos:
+1. **Em uma frase**: os riscos que mais pesam hoje e no longo prazo, e se o setor é regulado.
+2. **Os cinco principais riscos, segundo a empresa** (item 4.2): tabela com o risco e o que significa na prática.
+3. **Dívida e limites dos contratos**: covenants, waivers (tabela dos limites por período), garantias e restrições a dividendos e
+   recompras.
+4. **Riscos do negócio**: ciclo, tecnologia, operação, estratégia, baixas de ativos, pessoas, exterior, fornecedores.
+5. **Riscos de mercado**: câmbio, insumos e energia, juros e crédito, com as sensibilidades que a empresa informa.
+6. **Regulação**: se é setor regulado (concessão, tarifa) ou não; licenças; meio ambiente e passivos; regras que valem para os
+   clientes; comércio internacional; carbono.
+7. **Processos e contingências**: tabela por natureza (processos, valor, provisão), perda possível e remota, acordos com o
+   Ministério Público, heranças de aquisições.
+8. **Acionistas e dividendos**: controle, grandes acionistas e limites à distribuição.
+- Descartar texto genérico de lei (como funciona o licenciamento em geral, multas máximas da lei) e ficar com o que é **da empresa**:
+  valores, unidades, prazos, acordos.
+- Em setores regulados (elétricas, saneamento, telecom, saúde, bancos), o bloco Regulação ganha peso: concessões, revisões
+  tarifárias e regras do regulador (a detalhar setor a setor).
+Arquivo: conteudo/riscos/{TICKER}.md.
+
 ## 4. Diretores (parte nova, a construir depois das subseções da aba Negócio) — pedido em 13/12/2026
 - **Perfis**: cada diretor e conselheiro relevante: cargo, currículo, por onde passou, tempo de casa, remuneração (itens 7 e 8 do FRE).
 - **Comentários**: leitura dos resultados pela diretoria a cada trimestre (item 2 do FRE e releases) somada ao panorama de cada
   teleconferência de resultados.
 
 ## Próximas etapas do método (a definir com o usuário)
-- Riscos e regulação (itens 1.6, 1.8 e 4.1 a 4.3, com a regulação num bloco próprio).
 - Management e governança (controle, ASG 1.9, acordos de acionistas 1.13, histórico de decisões); ver parte 4.
 - Qualidade dos números (margens, retorno, endividamento, geração de caixa ao longo do tempo).
+
+## Projeto da skill IAgo (guardado em 13/12/2026 — desenvolver por partes, sem pressa)
+**Escopo (13/12/2026): agente completo de investimentos**, com conhecimento de **Ações, FIIs, Economia (macro e juros) e ETFs**.
+Este documento cobre a parte de **Ações**. As demais partes nascem nos chats de cada seção (FIIs no chat de FIIs; economia e juros
+nos chats de Macro e Juros e Internacional; ETFs ainda sem seção no site) e, quando a skill for criada, passam a viver juntas numa
+pasta comum (sugestão: `secoes/iago/`, um arquivo por classe de ativo), organizada pelo chat Geral.
+
+Objetivo: a página da Tupy é o **modelo**; a skill IAgo lê o Formulário de Referência de cada empresa selecionada (~80, lista a
+definir pelo usuário) e monta a página no mesmo formato, e depois a mantém atualizada.
+
+**Princípio: aprendizado, não produção em massa.** O usuário quer usar o projeto como fonte de aprendizado sobre cada setor. Por isso:
+- O trabalho anda **um setor por vez**, no ritmo do estudo do usuário; cada lote é um setor, feito aqui no chat (assinatura, sem API
+  paga), discutindo o que importa naquele setor antes de escrever.
+- A skill ganha **profundidade por setor**: para cada setor, uma parte própria do método com
+  - como o negócio funciona e como se ganha dinheiro nele (cadeia, preço, custo, ciclo);
+  - os indicadores que importam (ex.: mineração: produção, custo C1, preço realizado; shoppings: vendas/m², ocupação; elétricas:
+    RAP, contratos, hidrologia; varejo: vendas mesmas lojas; saneamento: base de ativos regulatória, tarifa);
+  - onde esses dados aparecem no FRE, no ITR/DFP e nos dados operacionais oficiais;
+  - riscos e regulação típicos do setor;
+  - blocos extras da página próprios do setor, sem mudar a estrutura comum.
+- Bancos têm modelo próprio (outro formulário e outro negócio).
+
+**Etapas** (cada uma só quando o usuário pedir):
+1. Fechar o modelo: Riscos e regulação na Tupy.
+2. Criar a skill IAgo (estrutura comum + conferência automática: todo número dos textos tem de aparecer no formulário ou ser
+   "cálculo do site").
+3. Setor piloto, depois os demais setores, um a um, registrando aqui a parte de cada setor.
+4. Atualização: fila no pipeline (fato relevante ou FRE novo de uma empresa selecionada → entra na fila com o motivo); a skill,
+   chamada no chat ou por rotina agendada, atualiza só o que mudou (contrato novo → Plano; compra/venda → Trajetória e Negócio;
+   FRE novo → página inteira) e mostra a versão do formulário em que cada página se baseia.
+5. Depois: parte de Diretores e Management (ver parte 4).

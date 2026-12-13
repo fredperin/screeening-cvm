@@ -2465,13 +2465,14 @@ async function paginaEmpresa(id) {
   ULTIMO_DIV = null;
   const calendario = await dados("dados/calendario_resultados.json").catch(() => null);
   const proxResultado = calendario ? calendario.empresas.find((l) => l.id === id) : null;
-  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA, planoIA, clientesIA] = await Promise.all([
+  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA, planoIA, clientesIA, riscosIA] = await Promise.all([
     dados(`dados/empresas/${id}.json`), dados("dados/mercado.json").catch(() => ({ empresas: [] })),
     dados(`dados/proventos/${id}.json`).catch(() => null), dados(`dados/fichas/${id}.json`).catch(() => null),
     dados(`dados/eventos/${id}.json`).catch(() => null), dados(`dados/negocio/${id}.json`).catch(() => null),
     dados(`dados/resumos/${id}.json`).catch(() => null), dados(`dados/trajetorias/${id}.json`).catch(() => null),
     dados(`dados/negocio_ia/${id}.json`).catch(() => null), dados(`dados/plano_ia/${id}.json`).catch(() => null),
     dados(`dados/clientes_ia/${id}.json`).catch(() => null),
+    dados(`dados/riscos_ia/${id}.json`).catch(() => null),
   ]);
   // atalho para os dados operacionais do setor da empresa (Empresas > Operacional), se ela estiver ligada a algum
   const op = await dados("dados/operacional.json").catch(() => null);
@@ -2569,13 +2570,13 @@ async function paginaEmpresa(id) {
           alvo.innerHTML = `<div class="grade grade-empilhada" id="negocio-ia"></div>
             <div class="grade grade-empilhada" id="secoes-fre" style="margin-top:14px"></div>`;
           desenharNegocioIA(negocioIA);
-        } else if ({ plano: planoIA, clientes: clientesIA }[SUB_NEG]) {
+        } else if ({ plano: planoIA, clientes: clientesIA, riscos: riscosIA }[SUB_NEG]) {
           alvo.innerHTML = `<div class="grade grade-empilhada" id="blocos-ia"></div>
             <div class="grade grade-empilhada" id="secoes-fre" style="margin-top:14px"></div>`;
-          desenharNegocioIA({ plano: planoIA, clientes: clientesIA }[SUB_NEG], "blocos-ia");
+          desenharNegocioIA({ plano: planoIA, clientes: clientesIA, riscos: riscosIA }[SUB_NEG], "blocos-ia");
         } else alvo.innerHTML = `<div class="grade grade-empilhada" id="secoes-fre"></div>`;
         // com o resumo (linha do tempo ou Negócio), os textos originais do formulário ficam recolhidos embaixo
-        const comResumo = (SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length) || (SUB_NEG === "negocio" && negocioIA) || (SUB_NEG === "plano" && planoIA) || (SUB_NEG === "clientes" && clientesIA);
+        const comResumo = (SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length) || (SUB_NEG === "negocio" && negocioIA) || (SUB_NEG === "plano" && planoIA) || (SUB_NEG === "clientes" && clientesIA) || (SUB_NEG === "riscos" && riscosIA);
         desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"), comResumo);
       };
       document.getElementById("sub-neg").addEventListener("click", (ev) => {
@@ -2639,7 +2640,7 @@ function linkLeituraFRE(link) {
 
 // Aba Negócio da empresa: subseções com os trechos do Formulário de Referência de cada assunto
 const SUBSECOES_NEG = [["sobre", "Sobre a empresa"], ["negocio", "Negócio"], ["plano", "Plano de negócios"],
-  ["clientes", "Principais clientes"], ["riscos", "Fatores de risco"]];
+  ["clientes", "Principais clientes"], ["riscos", "Riscos e regulação"]];
 const SECOES_NEG = {
   sobre: ["Histórico"],
   negocio: ["Atividades da empresa e controladas", "Segmentos operacionais", "Produção, comercialização e mercados"],
@@ -2688,8 +2689,12 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
     } else if (b.tipo === "segmentos") corpo = tabelaSegmentos(b) + corpo;
     else if (b.tipo === "paises") corpo = tabelaPaises(b) + corpo;
     else if (b.tipo === "tabela") {
-      corpo = `<div class="rolagem"><table class="tabela"><tr>${b.colunas.map((c, j) => `<th style="text-align:${j === 0 ? "left" : "right"};white-space:normal;vertical-align:bottom">${c}</th>`).join("")}</tr>
-        ${b.linhas.map((l) => `<tr>${l.map((c, j) => `<td style="vertical-align:top;${j === 0 ? "text-align:left;white-space:nowrap;color:var(--ambar)" : "text-align:right"}${j > 0 ? (c.length > 30 ? ";white-space:normal;text-align:left;min-width:240px" : ";white-space:normal") : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div>` + corpo;
+      // coluna numérica (números, %, x, datas, traço) alinha à direita; texto à esquerda
+      const semTag = (c) => c.replace(/<[^>]+>/g, "").trim();
+      const numerica = b.colunas.map((_, j) => j > 0 && b.linhas.every((l) => /^[-—+()\d.,%x\s/R$]*$/.test(semTag(l[j] || ""))));
+      const alinha = (j) => (numerica[j] ? "right" : "left");
+      corpo = `<div class="rolagem"><table class="tabela"><tr>${b.colunas.map((c, j) => `<th style="text-align:${alinha(j)};white-space:normal;vertical-align:bottom">${c}</th>`).join("")}</tr>
+        ${b.linhas.map((l) => `<tr>${l.map((c, j) => `<td style="vertical-align:top;text-align:${alinha(j)};${j === 0 ? "white-space:nowrap;color:var(--ambar)" : "white-space:normal"}${j > 0 && semTag(c).length > 30 ? ";min-width:240px" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div>` + corpo;
     }
     else if (b.tipo === "mapa") corpo = `<div class="cabecalho" style="margin:-4px 0 8px;gap:8px"><span class="sub" id="mapa-onde">Países com operação em laranja: clique num país para ver as unidades.</span>
         <div class="seletor"><button id="mapa-voltar" style="display:none">← Mundo</button>${receita ? `<button data-m="unidades" class="ativo">Unidades</button><button data-m="receita">Receita por país</button>` : ""}</div></div>
