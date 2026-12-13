@@ -2552,10 +2552,26 @@ async function paginaEmpresa(id) {
       desenharAjustes(emp, val);
     },
     negocio: () => {
-      document.getElementById("aba-empresa").innerHTML = `<div id="resumo-aprofundado"></div>
-        <div class="grade grade-empilhada"><div class="painel" id="ficha"></div><div class="painel" id="negocio"></div></div>`;
-      desenharFicha(ficha);
-      desenharNegocio(negocio, resumo);
+      document.getElementById("aba-empresa").innerHTML = `
+        <div class="seletor seletor-editoria" id="sub-neg" style="margin:0 0 12px">${SUBSECOES_NEG.map(([k, r]) => `<button data-k="${k}" class="${k === SUB_NEG ? "ativo" : ""}">${r}</button>`).join("")}</div>
+        <div id="conteudo-neg"></div>`;
+      const desenhar = () => {
+        const alvo = document.getElementById("conteudo-neg");
+        if (SUB_NEG === "sobre") {
+          alvo.innerHTML = `<div id="resumo-aprofundado"></div>
+            <div class="grade grade-empilhada"><div class="painel" id="ficha"></div><div id="secoes-fre"></div></div>`;
+          desenharFicha(ficha);
+          desenharResumoAprofundado(resumo);
+        } else alvo.innerHTML = `<div class="grade grade-empilhada" id="secoes-fre"></div>`;
+        desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"));
+      };
+      document.getElementById("sub-neg").addEventListener("click", (ev) => {
+        const b = ev.target.closest("button"); if (!b) return;
+        SUB_NEG = b.dataset.k;
+        document.querySelectorAll("#sub-neg button").forEach((x) => x.classList.toggle("ativo", x === b));
+        desenhar();
+      });
+      desenhar();
     },
     eventos: () => {
       const doEmp = ((NOTICIAS_CACHE && NOTICIAS_CACHE.itens) || []).filter((n) => (n.empresas || []).includes(id));
@@ -2606,6 +2622,40 @@ const DICA_PDF_FRE = "Abre o formulário no site da CVM: clique em \"Salvar em P
 function linkLeituraFRE(link) {
   const m = /NumeroSequencialDocumento=(\d+)/.exec(link || "");
   return m ? `https://www.rad.cvm.gov.br/ENET/frmGerenciaPaginaFRE.aspx?NumeroSequencialDocumento=${m[1]}&CodigoTipoInstituicao=2` : link;
+}
+
+// Aba Negócio da empresa: subseções com os trechos do Formulário de Referência de cada assunto
+const SUBSECOES_NEG = [["sobre", "Sobre a empresa"], ["negocio", "Negócio"], ["plano", "Plano de negócios"],
+  ["clientes", "Principais clientes"], ["riscos", "Fatores de risco"]];
+const SECOES_NEG = {
+  sobre: ["Histórico"],
+  negocio: ["Atividades da empresa e controladas", "Segmentos operacionais", "Produção, comercialização e mercados"],
+  plano: ["Plano de negócios"],
+  clientes: ["Principais clientes"],
+  riscos: ["Cinco principais fatores de risco"],
+};
+let SUB_NEG = "sobre";
+
+function desenharResumoAprofundado(resumo) {
+  document.getElementById("resumo-aprofundado").innerHTML = resumo && resumo.html ? `<div class="painel secao resumo" style="margin-bottom:14px">
+      <h2>${esc(resumo.titulo || "Resumo aprofundado")}</h2>
+      ${resumo.html}
+      <div class="nota">Resumo aprofundado${resumo.atualizado ? ` · atualizado em ${dataBR(resumo.atualizado)}` : ""} · elaborado a partir do Formulário de Referência e de documentos da empresa.</div>
+    </div>` : "";
+}
+
+// Um painel por seção do formulário, na ordem pedida; texto da empresa sem edição
+function desenharSecoesFRE(neg, titulos, alvo) {
+  const secoes = ((neg && neg.secoes) || []).filter((s) => titulos.includes(s.titulo))
+    .sort((a, b) => titulos.indexOf(a.titulo) - titulos.indexOf(b.titulo));
+  if (!secoes.length) {
+    alvo.innerHTML = `<div class="painel"><h2>${esc(titulos.join(" · "))}</h2><p class="sub">Trecho do Formulário de Referência indisponível para esta empresa.</p></div>`;
+    return;
+  }
+  const paragrafos = (t) => t.split(/\n\n+/).map((p) => `<p style="margin:0 0 8px;line-height:1.65">${esc(p)}</p>`).join("");
+  alvo.innerHTML = secoes.map((s) => `<div class="painel"><h2>${esc(s.titulo)}</h2>
+      ${paragrafos(s.texto)}${s.cortado ? `<p class="sub">… trecho. <a href="${esc(linkLeituraFRE(neg.link))}" target="_blank" rel="noopener">Leia a seção completa no formulário</a>.</p>` : ""}
+      <div class="nota">Texto da própria empresa, extraído do ${esc(neg.fonte)} entregue à CVM, sem edição.</div></div>`).join("");
 }
 
 function desenharNegocio(neg, resumo) {
