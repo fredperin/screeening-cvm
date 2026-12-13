@@ -2575,9 +2575,9 @@ async function paginaEmpresa(id) {
             <div class="grade grade-empilhada" id="secoes-fre" style="margin-top:14px"></div>`;
           desenharNegocioIA({ plano: planoIA, clientes: clientesIA, riscos: riscosIA }[SUB_NEG], "blocos-ia");
         } else alvo.innerHTML = `<div class="grade grade-empilhada" id="secoes-fre"></div>`;
-        // com o resumo (linha do tempo ou Negócio), os textos originais do formulário ficam recolhidos embaixo
+        // com o resumo por IA, os textos originais do formulário não aparecem (o formulário completo abre pelo link da ficha)
         const comResumo = (SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length) || (SUB_NEG === "negocio" && negocioIA) || (SUB_NEG === "plano" && planoIA) || (SUB_NEG === "clientes" && clientesIA) || (SUB_NEG === "riscos" && riscosIA);
-        desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"), comResumo);
+        if (!comResumo) desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"), false);
       };
       document.getElementById("sub-neg").addEventListener("click", (ev) => {
         const b = ev.target.closest("button"); if (!b) return;
@@ -2680,7 +2680,7 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
   const area = document.getElementById(alvoId);
   const receita = n.blocos.find((b) => b.tipo === "paises");
   const nota = `<div class="nota">Resumo elaborado com IA a partir do ${esc(n.fonte || "Formulário de Referência")}${n.atualizado ? `, em ${dataBR(n.atualizado)}` : ""};
-    números como informados pela empresa. Os textos originais estão no fim da página.</div>`;
+    números como informados pela empresa. O formulário completo abre pelo link "Formulário de Referência", em Sobre a empresa.</div>`;
   area.innerHTML = n.blocos.map((b, i) => {
     let corpo = b.html || "";
     if (b.tipo === "unidades") {
@@ -2705,6 +2705,7 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
       <div class="sub" style="margin-top:6px">${Object.entries(TIPOS_UNIDADE).filter(([k]) => b.pontos.some((p) => p.tipo === k))
         .map(([k, [nome]]) => `${simboloUnidade(k)} ${nome}`).join(" &nbsp; ")} &nbsp; ${simboloUnidade("fundicao", true)} em construção</div>
       <div class="nota">Posição de cada unidade pela cidade informada no formulário. Mapa: Natural Earth (domínio público).</div>`;
+    if (b.tipo === "paises") return "";  // receita por país aparece só no mapa (botão "Receita por país")
     return `<div class="painel"><h2>${esc(b.titulo)}</h2><div class="resumo">${corpo}</div>${i === 0 ? nota : ""}</div>`;
   }).join("");
   const mapa = n.blocos.find((b) => b.tipo === "mapa");
@@ -2849,10 +2850,17 @@ async function desenharMapaUnidades(pontos, receita) {
         itemStyle: { areaColor: fundoPais, borderColor: bordaPais }, emphasis: { label: { show: false }, itemStyle: { areaColor: "#ffd46b" } },
         data: doPais.map((l) => ({ name: l.codigo, value: pct(l.valores[0]) })) }],
     }, true);
-    lista.innerHTML = `<div class="sub" style="margin-bottom:6px">Maiores destinos (${esc(a1)})</div>
-      <table class="tabela">${[...doPais].sort((x, y) => y.valores[0] - x.valores[0]).map((l) =>
-        `<tr><td style="text-align:left">${esc(nomePais(l.codigo))}</td><td>${num(pct(l.valores[0]), 1)}%</td></tr>`).join("")}</table>
-      <div class="sub" style="margin-top:6px">"Outros países" (${num(pct(outros), 1)}%) não aparecem no mapa porque a empresa não os detalha.</div>`;
+    const tot0 = (receita.linhas.find((l) => l.codigo === "total") || { valores: [0, 0] }).valores[1];
+    const varia = (l) => (l.valores[1] ? (100 * l.valores[0]) / l.valores[1] - 100 : null);
+    lista.innerHTML = `<div class="sub" style="margin-bottom:6px">Receita pelo país do cliente</div>
+      <table class="tabela"><tr><th style="text-align:left">País</th><th title="cálculo: receita do país ÷ receita total">${esc(a1)}</th>
+        <th>${esc(a0)}</th><th title="cálculo: receita ${esc(a1)} ÷ receita ${esc(a0)} − 1">Var.</th></tr>
+        ${[...doPais].sort((x, y) => y.valores[0] - x.valores[0]).map((l) => { const v = varia(l);
+        return `<tr><td style="text-align:left">${esc(nomePais(l.codigo))}</td><td>${num(pct(l.valores[0]), 1)}%</td>
+          <td>${tot0 ? num((100 * l.valores[1]) / tot0, 1) + "%" : "—"}</td>
+          <td><span class="${v < 0 ? "neg" : "pos"}">${v == null ? "—" : (v > 0 ? "+" : "") + num(v, 0) + "%"}</span></td></tr>`; }).join("")}</table>
+      <div class="sub" style="margin-top:6px">"Outros países" (${num(pct(outros), 1)}% em ${esc(a1)}) não aparecem no mapa porque a empresa não os detalha. % e variação são cálculos do site.</div>`;
+    detalhe.innerHTML = receita.html ? `<div class="resumo">${receita.html}</div>` : "";
   };
   voltar.onclick = mundo;
   const modos = document.querySelectorAll("#mapa-unidades").length && caixa.closest(".painel").querySelectorAll("button[data-m]");
@@ -2875,7 +2883,7 @@ function desenharTrajetoria(t) {
         <div style="line-height:1.6">${e.html}</div></div>`).join("")}
     </div>
     <div class="nota">Resumo elaborado com IA a partir do ${esc(t.fonte || "Formulário de Referência")}${t.atualizado ? `, em ${dataBR(t.atualizado)}` : ""}.
-      Mantém só os fatos que explicam como a empresa chegou até hoje; números como informados pela empresa. O texto original está logo abaixo.</div></div>`;
+      Mantém só os fatos que explicam como a empresa chegou até hoje; números como informados pela empresa. O formulário completo abre pelo link "Formulário de Referência", acima.</div></div>`;
 }
 
 function desenharNegocio(neg, resumo) {
