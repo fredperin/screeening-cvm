@@ -95,13 +95,36 @@ Fontes: itens 1.6 e 1.8 (regulação no Brasil e no exterior), 4.1 a 4.3 (riscos
   tarifárias e regras do regulador (a detalhar setor a setor).
 Arquivo: conteudo/riscos/{TICKER}.md.
 
-## 4. Diretores (parte nova, a construir depois das subseções da aba Negócio) — pedido em 13/12/2026
-- **Perfis**: cada diretor e conselheiro relevante: cargo, currículo, por onde passou, tempo de casa, remuneração (itens 7 e 8 do FRE).
-- **Comentários**: leitura dos resultados pela diretoria a cada trimestre (item 2 do FRE e releases) somada ao panorama de cada
-  teleconferência de resultados.
+## 4. Management (aba própria, ao lado de Negócio) — estrutura definida em 13/12/2026
+Subseções: **Governança**, **Diretores e conselheiros**, **Remuneração**, **Comentários da administração**.
+
+### 4a. Governança — definido em 13/12/2026
+Fontes: itens 1.9 (ASG), 1.13 (acordos), 5.3 e 5.4 (integridade e mudanças), 6 (acionistas e grupo), 7.1 a 7.7 (órgãos,
+composição, comitês, relações familiares, seguros), 9 (auditor) e 11 (partes relacionadas). Blocos fixos:
+1. **Em uma frase**: quem manda de fato, qualidade da estrutura formal e o fato mais relevante recente.
+2. **Quem são os donos**: tabela de acionistas relevantes, base acionária, controle e acordos, tipo de ação (voto).
+3. **Conselho de administração**: tabela (nome, cargo, desde quando, vínculo informado). **Leitura**: independência de fato contra a
+   classificação da empresa (vínculo com acionistas relevantes, governo, ex-executivos), diversidade.
+4. **Comitês e conselho fiscal**: o que cada um faz e quem coordena; quem elegeu o conselho fiscal; autoavaliação.
+5. **Diretoria executiva**: tabela (nome, cargo, desde quando, de onde veio); destacar trocas recentes e acúmulos de cargo.
+6. **Controles, auditoria e conflitos**: auditor e rodízio, honorários de outros serviços, integridade, partes relacionadas, D&O.
+7. **Grupo** (controladas e participações não integrais) e **Indicadores ASG** (tabela de três anos do item 1.9; dizer se o
+   relatório é auditado).
+- Nomes e cargos de administradores podem aparecer (são públicos no formulário); **nunca CPF**, data de nascimento ou endereço.
+- A classificação "independente" é sempre a da empresa; a leitura aponta vínculos, sem julgar a pessoa.
+Arquivo: conteudo/governanca/{TICKER}.md → site/dados/governanca_ia/{id}.json.
+
+### 4b a 4d. A construir (pedido em 13/12/2026)
+- **Diretores e conselheiros**: cartão por pessoa (cargo, tempo de casa e no cargo, formação, trajetória, outros conselhos) — item 7.3.
+- **Remuneração**: total por órgão (fixa, variável, ações), máxima/média/mínima, evolução contra o lucro — item 8, com a série dos
+  formulários anteriores.
+- **Comentários da administração**: por trimestre, a explicação dos resultados pela diretoria (item 2 e releases enviados à CVM);
+  transcrição de teleconferência só se o usuário aprovar, como fonte da empresa e sinalizada.
+- **Leitura para o IAgo**: alocação de capital (aquisições, baixas, uso do caixa), cumprir o que promete (projeções × realizado),
+  alinhamento (variável × resultado, ações detidas), estabilidade (trocas de diretoria).
 
 ## Próximas etapas do método (a definir com o usuário)
-- Management e governança (controle, ASG 1.9, acordos de acionistas 1.13, histórico de decisões); ver parte 4.
+- Management: Diretores e conselheiros, Remuneração e Comentários da administração (parte 4).
 - Qualidade dos números (margens, retorno, endividamento, geração de caixa ao longo do tempo).
 
 ## Projeto da skill IAgo (guardado em 13/12/2026 — desenvolver por partes, sem pressa)

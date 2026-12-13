@@ -33,7 +33,7 @@ DIR_SITE_TRAJ = DIR_DADOS_SITE / "trajetorias"
 DIR_FONTE_NEG = RAIZ / "conteudo" / "negocio"
 DIR_SITE_NEG = DIR_DADOS_SITE / "negocio_ia"
 # subseções da aba Negócio escritas em blocos: pasta em conteudo/ → pasta em site/dados/
-PASTAS_BLOCOS = {"negocio": "negocio_ia", "plano": "plano_ia", "clientes": "clientes_ia", "riscos": "riscos_ia"}
+PASTAS_BLOCOS = {"negocio": "negocio_ia", "plano": "plano_ia", "clientes": "clientes_ia", "riscos": "riscos_ia", "governanca": "governanca_ia"}
 
 
 def _inline(texto):

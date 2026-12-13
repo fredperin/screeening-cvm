@@ -2435,7 +2435,7 @@ let FC_SEL = "todos";
 let DIV_IFRS16 = false;
 let ABA_EMPRESA = "negocio";
 let NOTICIAS_CACHE = null;
-const ABAS_EMPRESA = [["negocio", "Negócio"], ["eventos", "Eventos e notícias"], ["cotacao", "Cotação"], ["resultados", "Resultados"], ["graficos", "Indicadores"], ["dividendos", "Dividendos"], ["ajustes", "Histórico de ajustes"]];
+const ABAS_EMPRESA = [["negocio", "Negócio"], ["management", "Management"], ["eventos", "Eventos e notícias"], ["cotacao", "Cotação"], ["resultados", "Resultados"], ["graficos", "Indicadores"], ["dividendos", "Dividendos"], ["ajustes", "Histórico de ajustes"]];
 let JANELA_COTACAO = 5;
 const INFO_EMPRESA = {
   "Receita líquida": "receita", "Lucro bruto e margem bruta": "lucro_bruto", "EBITDA e margem EBITDA": "ebitda",
@@ -2465,7 +2465,7 @@ async function paginaEmpresa(id) {
   ULTIMO_DIV = null;
   const calendario = await dados("dados/calendario_resultados.json").catch(() => null);
   const proxResultado = calendario ? calendario.empresas.find((l) => l.id === id) : null;
-  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA, planoIA, clientesIA, riscosIA] = await Promise.all([
+  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA, planoIA, clientesIA, riscosIA, governancaIA] = await Promise.all([
     dados(`dados/empresas/${id}.json`), dados("dados/mercado.json").catch(() => ({ empresas: [] })),
     dados(`dados/proventos/${id}.json`).catch(() => null), dados(`dados/fichas/${id}.json`).catch(() => null),
     dados(`dados/eventos/${id}.json`).catch(() => null), dados(`dados/negocio/${id}.json`).catch(() => null),
@@ -2473,6 +2473,7 @@ async function paginaEmpresa(id) {
     dados(`dados/negocio_ia/${id}.json`).catch(() => null), dados(`dados/plano_ia/${id}.json`).catch(() => null),
     dados(`dados/clientes_ia/${id}.json`).catch(() => null),
     dados(`dados/riscos_ia/${id}.json`).catch(() => null),
+    dados(`dados/governanca_ia/${id}.json`).catch(() => null),
   ]);
   // atalho para os dados operacionais do setor da empresa (Empresas > Operacional), se ela estiver ligada a algum
   const op = await dados("dados/operacional.json").catch(() => null);
@@ -2553,6 +2554,25 @@ async function paginaEmpresa(id) {
       document.getElementById("aba-empresa").innerHTML = `<div class="grade grade-empilhada" id="ajustes-empresa"><p class="sub">Carregando…</p></div>`;
       const val = await dados("dados/validacao.json").catch(() => null);
       desenharAjustes(emp, val);
+    },
+    management: () => {
+      document.getElementById("aba-empresa").innerHTML = `
+        <div class="seletor seletor-editoria" id="sub-mgt" style="margin:0 0 12px">${SUBSECOES_MGT.map(([k, r]) => `<button data-k="${k}" class="${k === SUB_MGT ? "ativo" : ""}">${r}</button>`).join("")}</div>
+        <div class="grade grade-empilhada" id="blocos-mgt"></div>`;
+      const desenhar = () => {
+        const dadosSub = { governanca: governancaIA }[SUB_MGT];
+        if (dadosSub) desenharNegocioIA(dadosSub, "blocos-mgt");
+        else document.getElementById("blocos-mgt").innerHTML = `<div class="painel"><p class="sub">${SUB_MGT === "governanca"
+          ? "Ainda não há resumo de governança para esta empresa. Acionistas e administradores estão na ficha, em Negócio › Sobre a empresa."
+          : "Em construção: esta parte será montada a partir do Formulário de Referência (Tupy primeiro, como modelo)."}</p></div>`;
+      };
+      document.getElementById("sub-mgt").addEventListener("click", (ev) => {
+        const b = ev.target.closest("button"); if (!b) return;
+        SUB_MGT = b.dataset.k;
+        document.querySelectorAll("#sub-mgt button").forEach((x) => x.classList.toggle("ativo", x === b));
+        desenhar();
+      });
+      desenhar();
     },
     negocio: () => {
       document.getElementById("aba-empresa").innerHTML = `
@@ -2649,6 +2669,10 @@ const SECOES_NEG = {
   riscos: ["Cinco principais fatores de risco"],
 };
 let SUB_NEG = "sobre";
+// Aba Management: governança, pessoas, remuneração e comentários da administração (resumos por IA do Formulário de Referência)
+const SUBSECOES_MGT = [["governanca", "Governança"], ["diretores", "Diretores e conselheiros"], ["remuneracao", "Remuneração"],
+  ["comentarios", "Comentários da administração"]];
+let SUB_MGT = "governanca";
 
 function desenharResumoAprofundado(resumo) {
   document.getElementById("resumo-aprofundado").innerHTML = resumo && resumo.html ? `<div class="painel secao resumo" style="margin-bottom:14px">
@@ -2680,7 +2704,7 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
   const area = document.getElementById(alvoId);
   const receita = n.blocos.find((b) => b.tipo === "paises");
   const nota = `<div class="nota">Resumo elaborado com IA a partir do ${esc(n.fonte || "Formulário de Referência")}${n.atualizado ? `, em ${dataBR(n.atualizado)}` : ""};
-    números como informados pela empresa. O formulário completo abre pelo link "Formulário de Referência", em Sobre a empresa.</div>`;
+    números como informados pela empresa. O formulário completo abre pelo link "Formulário de Referência", em Negócio › Sobre a empresa.</div>`;
   area.innerHTML = n.blocos.map((b, i) => {
     let corpo = b.html || "";
     if (b.tipo === "unidades") {
