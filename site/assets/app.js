@@ -2465,11 +2465,11 @@ async function paginaEmpresa(id) {
   ULTIMO_DIV = null;
   const calendario = await dados("dados/calendario_resultados.json").catch(() => null);
   const proxResultado = calendario ? calendario.empresas.find((l) => l.id === id) : null;
-  const [emp, mercado, prov, ficha, eventos, negocio, resumo] = await Promise.all([
+  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria] = await Promise.all([
     dados(`dados/empresas/${id}.json`), dados("dados/mercado.json").catch(() => ({ empresas: [] })),
     dados(`dados/proventos/${id}.json`).catch(() => null), dados(`dados/fichas/${id}.json`).catch(() => null),
     dados(`dados/eventos/${id}.json`).catch(() => null), dados(`dados/negocio/${id}.json`).catch(() => null),
-    dados(`dados/resumos/${id}.json`).catch(() => null),
+    dados(`dados/resumos/${id}.json`).catch(() => null), dados(`dados/trajetorias/${id}.json`).catch(() => null),
   ]);
   // atalho para os dados operacionais do setor da empresa (Empresas > Operacional), se ela estiver ligada a algum
   const op = await dados("dados/operacional.json").catch(() => null);
@@ -2559,11 +2559,13 @@ async function paginaEmpresa(id) {
         const alvo = document.getElementById("conteudo-neg");
         if (SUB_NEG === "sobre") {
           alvo.innerHTML = `<div id="resumo-aprofundado"></div>
-            <div class="grade grade-empilhada"><div class="painel" id="ficha"></div><div id="secoes-fre"></div></div>`;
+            <div class="grade grade-empilhada"><div class="painel" id="ficha"></div><div id="trajetoria"></div><div id="secoes-fre"></div></div>`;
           desenharFicha(ficha);
           desenharResumoAprofundado(resumo);
+          desenharTrajetoria(trajetoria);
         } else alvo.innerHTML = `<div class="grade grade-empilhada" id="secoes-fre"></div>`;
-        desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"));
+        // com a linha do tempo, o Histórico original do formulário fica recolhido embaixo
+        desenharSecoesFRE(negocio, SECOES_NEG[SUB_NEG], document.getElementById("secoes-fre"), SUB_NEG === "sobre" && trajetoria && trajetoria.eventos.length);
       };
       document.getElementById("sub-neg").addEventListener("click", (ev) => {
         const b = ev.target.closest("button"); if (!b) return;
@@ -2645,7 +2647,7 @@ function desenharResumoAprofundado(resumo) {
 }
 
 // Um painel por seção do formulário, na ordem pedida; texto da empresa sem edição
-function desenharSecoesFRE(neg, titulos, alvo) {
+function desenharSecoesFRE(neg, titulos, alvo, recolhido) {
   const secoes = ((neg && neg.secoes) || []).filter((s) => titulos.includes(s.titulo))
     .sort((a, b) => titulos.indexOf(a.titulo) - titulos.indexOf(b.titulo));
   if (!secoes.length) {
@@ -2653,9 +2655,27 @@ function desenharSecoesFRE(neg, titulos, alvo) {
     return;
   }
   const paragrafos = (t) => t.split(/\n\n+/).map((p) => `<p style="margin:0 0 8px;line-height:1.65">${esc(p)}</p>`).join("");
-  alvo.innerHTML = secoes.map((s) => `<div class="painel"><h2>${esc(s.titulo)}</h2>
-      ${paragrafos(s.texto)}${s.cortado ? `<p class="sub">… trecho. <a href="${esc(linkLeituraFRE(neg.link))}" target="_blank" rel="noopener">Leia a seção completa no formulário</a>.</p>` : ""}
-      <div class="nota">Texto da própria empresa, extraído do ${esc(neg.fonte)} entregue à CVM, sem edição.</div></div>`).join("");
+  const corpo = (s) => `${paragrafos(s.texto)}${s.cortado ? `<p class="sub">… trecho. <a href="${esc(linkLeituraFRE(neg.link))}" target="_blank" rel="noopener">Leia a seção completa no formulário</a>.</p>` : ""}
+      <div class="nota">Texto da própria empresa, extraído do ${esc(neg.fonte)} entregue à CVM, sem edição.</div>`;
+  alvo.innerHTML = secoes.map((s) => recolhido
+    ? `<div class="painel"><details><summary class="sub" style="cursor:pointer">${esc(s.titulo)} — texto original do formulário</summary>
+        <div style="margin-top:8px">${corpo(s)}</div></details></div>`
+    : `<div class="painel"><h2>${esc(s.titulo)}</h2>${corpo(s)}</div>`).join("");
+}
+
+// Linha do tempo da trajetória: resumo do Histórico do formulário escrito com IA (conteudo/trajetorias/{TICKER}.md)
+function desenharTrajetoria(t) {
+  const area = document.getElementById("trajetoria");
+  if (!t || !t.eventos || !t.eventos.length) { area.innerHTML = ""; return; }
+  area.innerHTML = `<div class="painel"><h2>Trajetória</h2>
+    <div style="border-left:2px solid var(--ambar);margin:4px 0 0 6px;padding-left:14px">
+      ${t.eventos.map((e) => `<div style="position:relative;margin:0 0 12px">
+        <span style="position:absolute;left:-20px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--ambar)"></span>
+        <div style="color:var(--ambar);font-weight:700">${esc(e.data)}</div>
+        <div style="line-height:1.6">${e.html}</div></div>`).join("")}
+    </div>
+    <div class="nota">Resumo elaborado com IA a partir do ${esc(t.fonte || "Formulário de Referência")}${t.atualizado ? `, em ${dataBR(t.atualizado)}` : ""}.
+      Mantém só os fatos que explicam como a empresa chegou até hoje; números como informados pela empresa. O texto original está logo abaixo.</div></div>`;
 }
 
 function desenharNegocio(neg, resumo) {

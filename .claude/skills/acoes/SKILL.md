@@ -5,6 +5,9 @@ description: Seção Empresas › Brasil (ações) do Bloomberg de Pobre — emp
 
 # Seção Ações (Empresas › Brasil)
 
+Objetivo final (13/12/2026): o método construído aqui vira a skill/agente **IAgo** (qualidade da empresa, do negócio e do management,
+atualizada sempre). Registrar cada critério decidido em `secoes/acoes/metodo-iago.md`; criar a skill só quando o usuário pedir.
+
 Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes/acoes/plano-dados-setoriais-operacionais.md`.
 
 ## Arquivos da seção
@@ -35,10 +38,18 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
 - Aba Indicadores da empresa (2026-11-12): Resultado, Endividamento, Indicadores; um gráfico por linha, seletor trimestral/semestral/anual
   em cada um (no anual, ano não fechado = LTM); prazos médios na base do período (90/180/360 dias); modelo Fleuriet.
 - DRE e balanço: linhas principais em âmbar; EBITDA como linha calculada abaixo do EBIT.
+- Aba Negócio da empresa (2026-12-13): subseções Sobre a empresa (ficha + Histórico), Negócio (atividades, segmentos, produção),
+  Plano de negócios, Principais clientes, Fatores de risco; um painel por trecho do FRE. Link do FRE abre a página de leitura do RAD
+  (`linkLeituraFRE`; o link dos dados abertos baixa o pacote XML) e "PDF" ao lado (a CVM gera o PDF com captcha; sem link direto).
+  Sobre a empresa tem a **Trajetória** (linha do tempo resumida com IA do item 1.1 do FRE, `conteudo/trajetorias/{TICKER}.md`,
+  convertida por `pipeline/resumos.py`; critérios em `secoes/acoes/metodo-iago.md`); o Histórico original fica recolhido.
+  Site da empresa continua o institucional do FCA (site de RI: a CVM não tem campo próprio; deixado como está a pedido do usuário).
 - Visão do mercado (2026-11-15): múltiplos agregados com e sem Petrobras e Vale, excluindo prejuízos (P/L) e EBITDA negativo
   (EV/EBITDA); setores das holdings unificados; setores com menos de 3 empresas fora da tabela de setores; prêmio de risco só com histórico.
 
 ## Pendentes da seção
+- Trajetória: feita só para TUPY3; demais empresas sob demanda.
+- Aba Negócio: texto completo do FRE (hoje trechos de 3.000 caracteres) e limpeza dos defeitos do PDF; seções novas (comentários dos diretores etc.); resumo por IA.
 - Painel de indicadores na aba Resultados (espaço reservado; lembrete 1).
 - Bancos: juros por banco e métricas (lembrete 2) e seções da DRE dos bancos (lembrete 3).
 - Histórico do valuation da bolsa (market cap de cada data) para o prêmio de risco; múltiplos históricos por empresa.
