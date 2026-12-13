@@ -33,7 +33,8 @@ DIR_SITE_TRAJ = DIR_DADOS_SITE / "trajetorias"
 DIR_FONTE_NEG = RAIZ / "conteudo" / "negocio"
 DIR_SITE_NEG = DIR_DADOS_SITE / "negocio_ia"
 # subseções da aba Negócio escritas em blocos: pasta em conteudo/ → pasta em site/dados/
-PASTAS_BLOCOS = {"negocio": "negocio_ia", "plano": "plano_ia", "clientes": "clientes_ia", "riscos": "riscos_ia", "governanca": "governanca_ia"}
+PASTAS_BLOCOS = {"negocio": "negocio_ia", "plano": "plano_ia", "clientes": "clientes_ia", "riscos": "riscos_ia", "governanca": "governanca_ia",
+                 "diretores": "diretores_ia", "remuneracao": "remuneracao_ia", "comentarios": "comentarios_ia"}
 
 
 def _inline(texto):
@@ -155,9 +156,32 @@ def negocio_de_md(md):
         resto = "\n".join(l for l in linhas if not (l.strip().startswith("- ") and "|" in l))
         bloco = {"titulo": titulo}
         colunas = next((l.split(":", 1)[1] for l in linhas if l.strip().lower().startswith("colunas:")), None)
+        pessoas = next((l.split(":", 1)[1] for l in linhas if l.strip().lower().startswith("pessoas:")), None)
         anos = next((l.split(":", 1)[1] for l in linhas if l.strip().lower().startswith("anos:")), "")
         sem_meta = "\n".join(l for l in resto.splitlines() if not l.strip().lower().startswith(("colunas:", "anos:")))
-        if colunas is not None:
+        if titulo == "Currículos":
+            # "### Nome", "Formação: ...", "- período | empresa | cargo e feitos", "Destaques: ..." (abre em janela no site)
+            pessoas_cv, nota = [], []
+            for l in linhas:
+                t = l.strip()
+                if t.startswith("### "):
+                    pessoas_cv.append({"nome": t[4:].strip(), "formacao": "", "itens": [], "destaques": ""})
+                elif not pessoas_cv:
+                    if t: nota.append(t)
+                elif t.lower().startswith("formação:"):
+                    pessoas_cv[-1]["formacao"] = _inline(t.split(":", 1)[1].strip())
+                elif t.lower().startswith("destaques:"):
+                    pessoas_cv[-1]["destaques"] = _inline(t.split(":", 1)[1].strip())
+                elif t.startswith("- ") and "|" in t:
+                    pessoas_cv[-1]["itens"].append([_inline(c) for c in _celulas(t)])
+            bloco.update(tipo="curriculos", pessoas=pessoas_cv)
+            resto = "\n".join(nota)
+        elif pessoas is not None:
+            # lista enxuta de pessoas: "Pessoas: Nome | Cargo | Desde" e uma linha "- ..." por pessoa
+            bloco.update(tipo="pessoas", campos=[c.strip() for c in pessoas.split("|")],
+                         linhas=[[_inline(c) for c in t] for t in tabela])
+            resto = "\n".join(l for l in sem_meta.splitlines() if not l.strip().lower().startswith("pessoas:"))
+        elif colunas is not None:
             bloco.update(tipo="tabela", colunas=[_inline(c.strip()) for c in colunas.split("|")],
                          linhas=[[_inline(c) for c in t] for t in tabela])
             resto = sem_meta

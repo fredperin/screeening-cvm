@@ -3,7 +3,7 @@ Fonte: Formulário de Referência 2026 (versão 11, entregue em 11/12/2026), ite
 Atualizado em: 2026-12-13
 
 ## Em uma frase
-A Tupy é uma **empresa sem dono** desde 2023: 98,8% das ações estão em circulação, mas dois acionistas, **BNDESPar (30,7%)**, braço do BNDES, e **Previ (26,9%)**, fundo de pensão dos funcionários do Banco do Brasil, somam 57,6%, e a Previ tem três diretores seus no conselho. A estrutura formal é completa (conselho com maioria independente, quatro comitês, conselho fiscal e auditoria externa). Mas **toda a diretoria executiva foi trocada em 2026**, e em dezembro de 2026 um ex-executivo da própria empresa assumiu a presidência do conselho.
+A Tupy é uma **empresa sem dono** desde 2023: 98,8% das ações estão em circulação, mas dois acionistas, **BNDESPar (30,7%)**, braço do BNDES, e **Previ (26,9%)**, fundo de pensão dos funcionários do Banco do Brasil, somam 57,6%; no conselho, três titulares são diretores da Previ e um é funcionário do BNDES. A estrutura formal é completa (conselho com maioria independente, quatro comitês, conselho fiscal e auditoria externa). Mas **toda a diretoria executiva foi trocada em 2026**, e em dezembro de 2026 um ex-executivo da própria empresa assumiu a presidência do conselho.
 
 ## Quem são os donos
 Colunas: Acionista | % das ações | Observação
@@ -24,10 +24,10 @@ Colunas: Conselheiro | Cargo | Desde | Vínculo informado no formulário
 - Wagner de Sousa Nascimento | Independente | abr/2023 | Diretor de Seguridade da Previ
 - José Rubens de la Rosa | Independente | mai/2017 | Ex-CEO da Marcopolo (2000–2015)
 - Mauro Gentile Rodrigues da Cunha | Independente | mai/2025 | Conselheiro profissional (Klabin, Hypera, Azzas; antes Vale, Embraer, Eletrobras)
-- Sergio Foldes Guimarães | Independente | mai/2025 | Ex-conselheiro da Totvs; conselheiro da OceanPact
+- Sergio Foldes Guimarães | Independente | mai/2025 | Analista do BNDES desde 1993; ex-conselheiro da Totvs
 - Vinícius Marques de Carvalho | Independente | nov/2023 | Ministro da Controladoria-Geral da União; ex-presidente do Cade
 - **8 titulares e 5 suplentes**, com mandato até a assembleia de 2027. O formulário classifica **6 dos 8 como independentes**.
-- **Leitura:** três titulares, incluindo dois classificados como independentes, são **diretores da Previ**, que tem 26,9% das ações; um é ministro de Estado. O presidente veio da diretoria executiva. A classificação de independência é a da empresa.
+- **Leitura:** quatro titulares têm vínculo com os maiores acionistas: três são **diretores da Previ** e um é **funcionário do BNDES**. Três deles são classificados como independentes. Outro titular é ministro de Estado. O presidente veio da diretoria executiva. A classificação de independência é a da empresa.
 - **Mulheres:** 2 dos 8 titulares em 2026. O indicador da própria empresa caiu de 22,2% (2023 e 2024) para 11,1% (2025). Não há meta formal de diversidade.
 
 ## Comitês e conselho fiscal

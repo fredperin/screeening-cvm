@@ -114,17 +114,41 @@ composição, comitês, relações familiares, seguros), 9 (auditor) e 11 (parte
 - A classificação "independente" é sempre a da empresa; a leitura aponta vínculos, sem julgar a pessoa.
 Arquivo: conteudo/governanca/{TICKER}.md → site/dados/governanca_ia/{id}.json.
 
-### 4b a 4d. A construir (pedido em 13/12/2026)
-- **Diretores e conselheiros**: cartão por pessoa (cargo, tempo de casa e no cargo, formação, trajetória, outros conselhos) — item 7.3.
-- **Remuneração**: total por órgão (fixa, variável, ações), máxima/média/mínima, evolução contra o lucro — item 8, com a série dos
-  formulários anteriores.
-- **Comentários da administração**: por trimestre, a explicação dos resultados pela diretoria (item 2 e releases enviados à CVM);
-  transcrição de teleconferência só se o usuário aprovar, como fonte da empresa e sinalizada.
-- **Leitura para o IAgo**: alocação de capital (aquisições, baixas, uso do caixa), cumprir o que promete (projeções × realizado),
-  alinhamento (variável × resultado, ações detidas), estabilidade (trocas de diretoria).
+### 4b. Diretores e conselheiros — definido em 13/12/2026
+Fontes: itens 7.3 (administradores e conselho fiscal) e 7.4 (membros de comitês). Blocos fixos:
+1. **Em uma frase**: quem toca a empresa, há quanto tempo, de onde veio, e o peso dos acionistas nas cadeiras.
+2. Listas enxutas ("Pessoas: Nome | Cargo | Desde") por grupo: **Diretoria executiva**, **Conselho (titulares)**,
+   **Conselho (suplentes)**, **Conselho fiscal**, **Membros dos comitês que não são conselheiros**. O nome abre uma janela
+   (70% da tela, fundo desfocado) com o currículo.
+2b. Bloco **Currículos** (não aparece na página, só na janela): "### Nome", "Formação: ...", linhas
+   "- período | empresa | cargo e principais feitos" do mais antigo ao mais recente ("—" sem data no formulário, "atual" quando
+   ainda ocupa), e "Destaques: ..." só com o que o formulário diz. Formação = curso informado; sem curso, a profissão informada.
+3. **Leitura**: experiência de casa da diretoria, trocas no comando, quantas pessoas vêm de cada acionista relevante (contar pelos
+   vínculos escritos no formulário, como cálculo do site), pessoas do governo, condenações e relações familiares (7.5).
+- Trajetória só com o que está no formulário, sem completar datas nem cargos por conta própria; na lista, o vínculo com acionista
+  ou governo aparece na Leitura.
+- Nunca CPF, data de nascimento nem idade.
+
+### 4c. Remuneração — definido em 13/12/2026
+Fonte: item 8 (8.1 política; 8.2 total por órgão, 3 anos + proposta do ano; 8.3 bônus alvo/máximo/pago; 8.4 e 8.9 a 8.11 plano de
+ações; 8.13 ações detidas; 8.15 maior/média/menor; 8.16 indenizações), mais o lucro líquido da DFP para comparar. Blocos fixos:
+Em uma frase; Quanto custa a administração (com lucro líquido); Do que é feita a remuneração da diretoria; Bônus por metas: alvo e
+pago (pago ÷ alvo, cálculo do site); Quanto ganha cada um; Alinhamento com o acionista (ações detidas, plano, saída); Leitura
+(remuneração × resultado, custo das trocas, alinhamento).
+- Valores em R$ milhões com uma casa; nas tabelas usar hífen comum para negativos (o alinhamento numérico depende disso).
+
+### 4d. Comentários da administração — definido em 13/12/2026
+Fonte: item 2 (2.1 h e 2.2: receita, custos, outras despesas, resultado financeiro, impostos, caixa; 2.7 dividendos; 2.10 investimentos).
+Blocos fixos: Em uma frase (como a diretoria explica o ano); Receita (efeitos volume, preço e câmbio do item 2.2); Margem e custos;
+mudanças de plano (quando houver); Resultado financeiro e impostos; Caixa, dívida e dividendos (usos do caixa); Leitura (alocação de
+capital, execução, o que acompanhar).
+- Números "ajustados" da diretoria (EBITDA ajustado etc.) não entram: citar só que a diretoria usa medida própria.
+- Próxima etapa: comentários trimestrais (comentário do desempenho dos ITRs do ano corrente), com aprovação do usuário para baixar
+  os documentos; transcrição de teleconferência só se o usuário aprovar, como fonte da empresa e sinalizada.
+- **Leitura para o IAgo** (em todas as subseções de Management): alocação de capital, cumprir o que promete, alinhamento, estabilidade.
 
 ## Próximas etapas do método (a definir com o usuário)
-- Management: Diretores e conselheiros, Remuneração e Comentários da administração (parte 4).
+- Management: comentários trimestrais dos ITRs (parte 4d).
 - Qualidade dos números (margens, retorno, endividamento, geração de caixa ao longo do tempo).
 
 ## Projeto da skill IAgo (guardado em 13/12/2026 — desenvolver por partes, sem pressa)

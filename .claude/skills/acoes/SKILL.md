@@ -50,8 +50,8 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
 ## Pendentes da seção
 - Aba Negócio da TUPY3 como modelo (13/12/2026): Sobre a empresa (Trajetória), Negócio (mapa, receita por país, patentes), Plano
   de negócios, Principais clientes e Riscos e regulação, todos no ar (modelo completo). Demais empresas só pela skill IAgo.
-- Aba Management (13/12/2026): Governança da TUPY3 no ar; faltam Diretores e conselheiros,
-  Remuneração e Comentários da administração.
+- Aba Management (13/12/2026): Governança, Diretores e conselheiros, Remuneração e Comentários da administração da TUPY3
+  (listas "Pessoas:" com currículo em janela pelo bloco "Currículos"); falta o comentário trimestral dos ITRs de 2026.
 - **Projeto IAgo guardado** (secoes/acoes/metodo-iago.md, fim): skill que replica o modelo para ~80 empresas, um setor por vez,
   com profundidade por setor e no ritmo de aprendizado do usuário; não começar sem pedido.
 - Aba Negócio: texto completo do FRE (hoje trechos de 3.000 caracteres) e limpeza dos defeitos do PDF; seções novas (comentários dos diretores etc.); resumo por IA.

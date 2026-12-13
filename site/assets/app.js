@@ -2465,7 +2465,7 @@ async function paginaEmpresa(id) {
   ULTIMO_DIV = null;
   const calendario = await dados("dados/calendario_resultados.json").catch(() => null);
   const proxResultado = calendario ? calendario.empresas.find((l) => l.id === id) : null;
-  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA, planoIA, clientesIA, riscosIA, governancaIA] = await Promise.all([
+  const [emp, mercado, prov, ficha, eventos, negocio, resumo, trajetoria, negocioIA, planoIA, clientesIA, riscosIA, governancaIA, diretoresIA, remuneracaoIA, comentariosIA] = await Promise.all([
     dados(`dados/empresas/${id}.json`), dados("dados/mercado.json").catch(() => ({ empresas: [] })),
     dados(`dados/proventos/${id}.json`).catch(() => null), dados(`dados/fichas/${id}.json`).catch(() => null),
     dados(`dados/eventos/${id}.json`).catch(() => null), dados(`dados/negocio/${id}.json`).catch(() => null),
@@ -2474,6 +2474,8 @@ async function paginaEmpresa(id) {
     dados(`dados/clientes_ia/${id}.json`).catch(() => null),
     dados(`dados/riscos_ia/${id}.json`).catch(() => null),
     dados(`dados/governanca_ia/${id}.json`).catch(() => null),
+    dados(`dados/diretores_ia/${id}.json`).catch(() => null), dados(`dados/remuneracao_ia/${id}.json`).catch(() => null),
+    dados(`dados/comentarios_ia/${id}.json`).catch(() => null),
   ]);
   // atalho para os dados operacionais do setor da empresa (Empresas > Operacional), se ela estiver ligada a algum
   const op = await dados("dados/operacional.json").catch(() => null);
@@ -2560,11 +2562,10 @@ async function paginaEmpresa(id) {
         <div class="seletor seletor-editoria" id="sub-mgt" style="margin:0 0 12px">${SUBSECOES_MGT.map(([k, r]) => `<button data-k="${k}" class="${k === SUB_MGT ? "ativo" : ""}">${r}</button>`).join("")}</div>
         <div class="grade grade-empilhada" id="blocos-mgt"></div>`;
       const desenhar = () => {
-        const dadosSub = { governanca: governancaIA }[SUB_MGT];
+        const dadosSub = { governanca: governancaIA, diretores: diretoresIA, remuneracao: remuneracaoIA, comentarios: comentariosIA }[SUB_MGT];
         if (dadosSub) desenharNegocioIA(dadosSub, "blocos-mgt");
-        else document.getElementById("blocos-mgt").innerHTML = `<div class="painel"><p class="sub">${SUB_MGT === "governanca"
-          ? "Ainda não há resumo de governança para esta empresa. Acionistas e administradores estão na ficha, em Negócio › Sobre a empresa."
-          : "Em construção: esta parte será montada a partir do Formulário de Referência (Tupy primeiro, como modelo)."}</p></div>`;
+        else document.getElementById("blocos-mgt").innerHTML = `<div class="painel"><p class="sub">Ainda não há resumo desta parte para esta empresa
+          (a Tupy é o modelo). Acionistas e administradores estão na ficha, em Negócio › Sobre a empresa.</p></div>`;
       };
       document.getElementById("sub-mgt").addEventListener("click", (ev) => {
         const b = ev.target.closest("button"); if (!b) return;
@@ -2705,7 +2706,10 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
   const receita = n.blocos.find((b) => b.tipo === "paises");
   const nota = `<div class="nota">Resumo elaborado com IA a partir do ${esc(n.fonte || "Formulário de Referência")}${n.atualizado ? `, em ${dataBR(n.atualizado)}` : ""};
     números como informados pela empresa. O formulário completo abre pelo link "Formulário de Referência", em Negócio › Sobre a empresa.</div>`;
+  const cvs = (n.blocos.find((b) => b.tipo === "curriculos") || {}).pessoas || [];
+  const semTagP = (c) => String(c).replace(/<[^>]+>/g, "").trim();
   area.innerHTML = n.blocos.map((b, i) => {
+    if (b.tipo === "curriculos") return "";  // abre em janela ao clicar no nome
     let corpo = b.html || "";
     if (b.tipo === "unidades") {
       corpo = `<table class="tabela"><tr><th style="text-align:left">Unidade</th><th style="text-align:left">O que vende</th><th style="text-align:left">Para quem / canal</th></tr>
@@ -2719,6 +2723,14 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
       const alinha = (j) => (numerica[j] ? "right" : "left");
       corpo = `<div class="rolagem"><table class="tabela"><tr>${b.colunas.map((c, j) => `<th style="text-align:${alinha(j)};white-space:normal;vertical-align:bottom">${c}</th>`).join("")}</tr>
         ${b.linhas.map((l) => `<tr>${l.map((c, j) => `<td style="vertical-align:top;text-align:${alinha(j)};${j === 0 ? "white-space:nowrap;color:var(--ambar)" : "white-space:normal"}${j > 0 && semTag(c).length > 30 ? ";min-width:240px" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div>` + corpo;
+    }
+    else if (b.tipo === "pessoas") {
+      // lista enxuta: o nome abre o currículo completo numa janela (bloco "Currículos")
+      const temCv = (nome) => cvs.some((c) => c.nome === semTagP(nome));
+      corpo = `<div class="rolagem"><table class="tabela"><tr>${b.campos.map((c) => `<th style="text-align:left">${esc(c)}</th>`).join("")}</tr>
+        ${b.linhas.map((l) => `<tr><td style="text-align:left;white-space:nowrap">${temCv(l[0])
+          ? `<a href="javascript:void 0" class="abre-cv" data-nome="${esc(semTagP(l[0]))}" style="color:var(--ambar)">${l[0]}</a>` : l[0]}</td>
+          ${l.slice(1).map((c) => `<td style="text-align:left;white-space:normal">${c}</td>`).join("")}</tr>`).join("")}</table></div>` + corpo;
     }
     else if (b.tipo === "mapa") corpo = `<div class="cabecalho" style="margin:-4px 0 8px;gap:8px"><span class="sub" id="mapa-onde">Países com operação em laranja: clique num país para ver as unidades.</span>
         <div class="seletor"><button id="mapa-voltar" style="display:none">← Mundo</button>${receita ? `<button data-m="unidades" class="ativo">Unidades</button><button data-m="receita">Receita por país</button>` : ""}</div></div>
@@ -2734,6 +2746,43 @@ function desenharNegocioIA(n, alvoId = "negocio-ia") {
   }).join("");
   const mapa = n.blocos.find((b) => b.tipo === "mapa");
   if (mapa) desenharMapaUnidades(mapa.pontos, receita);
+  const blocoCv = n.blocos.find((b) => b.tipo === "curriculos");
+  area.querySelectorAll(".abre-cv").forEach((a) => a.addEventListener("click", () => {
+    const linhaLista = n.blocos.filter((b) => b.tipo === "pessoas").flatMap((b) => b.linhas).find((l) => semTagP(l[0]) === a.dataset.nome);
+    abrirCurriculo(cvs.find((c) => c.nome === a.dataset.nome), linhaLista, blocoCv && blocoCv.html);
+  }));
+}
+
+// Janela do currículo (70% da tela, fundo desfocado): formação e trajetória em ordem cronológica
+function abrirCurriculo(cv, linha, notaHtml) {
+  if (!cv) return;
+  document.getElementById("janela-cv")?.remove();
+  const fundo = document.createElement("div");
+  fundo.id = "janela-cv";
+  fundo.style.cssText = "position:fixed;inset:0;z-index:1000;background:rgba(5,8,12,.55);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center";
+  fundo.innerHTML = `<div class="painel" role="dialog" aria-modal="true" aria-label="Currículo de ${esc(cv.nome)}"
+      style="width:70vw;max-width:1100px;max-height:85vh;overflow:auto;margin:0;position:relative">
+    <button type="button" id="fecha-cv" aria-label="Fechar" style="position:absolute;top:8px;right:10px">✕</button>
+    <h2 style="margin-right:40px">${esc(cv.nome)}</h2>
+    ${linha ? `<div class="sub" style="margin:-4px 0 12px">${linha[1] || ""}${linha[2] ? ` · desde ${linha[2]}` : ""}</div>` : ""}
+    <div class="resumo">
+      <h3 style="color:var(--ambar);margin:6px 0">Formação</h3><p>${cv.formacao || "Não informada no formulário."}</p>
+      <h3 style="color:var(--ambar);margin:14px 0 6px">Trajetória</h3>
+      <div class="rolagem"><table class="tabela"><tr><th style="text-align:left">Período</th><th style="text-align:left">Empresa</th><th style="text-align:left">Cargo e principais feitos</th></tr>
+        ${cv.itens.map((l) => `<tr><td style="text-align:left;white-space:nowrap;vertical-align:top;color:var(--ambar)">${l[0]}</td>
+          <td style="text-align:left;white-space:normal;vertical-align:top;font-weight:bold;width:28%">${l[1] || ""}</td>
+          <td style="text-align:left;white-space:normal;vertical-align:top">${l[2] || ""}</td></tr>`).join("")}</table></div>
+      ${cv.destaques ? `<p style="margin-top:10px"><b>Destaques informados:</b> ${cv.destaques}</p>` : ""}
+    </div>
+    <div class="nota">${notaHtml ? notaHtml.replace(/<\/?p>/g, "") : ""} Fonte: Formulário de Referência (itens 7.3 e 7.4).</div>
+  </div>`;
+  const fechar = () => { fundo.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = (ev) => { if (ev.key === "Escape") fechar(); };
+  fundo.addEventListener("click", (ev) => { if (ev.target === fundo) fechar(); });
+  document.addEventListener("keydown", tecla);
+  document.body.appendChild(fundo);
+  fundo.querySelector("#fecha-cv").addEventListener("click", fechar);
+  fundo.querySelector("#fecha-cv").focus();
 }
 
 // Receita pelo país do cliente (item 1.7 do formulário): regiões em negrito; % e variação são cálculos do site
