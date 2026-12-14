@@ -34,7 +34,8 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
 - Mudar `series_empresa.py` regera todas as empresas do Brasil e do S&P 500 na próxima rodada (impressão digital do código).
 
 ## Regras e decisões já tomadas
-- EBITDA = EBIT + D&A da DFC; nunca número ajustado de release. Bancos têm tela própria (IF.data).
+- EBITDA = EBIT + D&A da DFC; nunca número ajustado de release. Bancos têm tela própria (IF.data). Confirmado em 13/12/2026: sem
+  série de "outras despesas" nem aproximação do ajustado; o que está em "outras" pode ser explicado em texto (nota explicativa) na aba Comentários.
 - Aba Indicadores da empresa (2026-11-12): Resultado, Endividamento, Indicadores; um gráfico por linha, seletor trimestral/semestral/anual
   em cada um (no anual, ano não fechado = LTM); prazos médios na base do período (90/180/360 dias); modelo Fleuriet.
 - DRE e balanço: linhas principais em âmbar; EBITDA como linha calculada abaixo do EBIT.
@@ -44,6 +45,10 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
   Sobre a empresa tem a **Trajetória** (linha do tempo resumida com IA do item 1.1 do FRE, `conteudo/trajetorias/{TICKER}.md`,
   convertida por `pipeline/resumos.py`; critérios em `secoes/acoes/metodo-iago.md`); o Histórico original fica recolhido.
   Site da empresa continua o institucional do FCA (site de RI: a CVM não tem campo próprio; deixado como está a pedido do usuário).
+- Setor de shoppings no método IAgo (2026-12-13): MULT3 e ALOS3 com todas as abas (Negócio, Management, Comentários), parte
+  "6. Setor: Shoppings" em `secoes/acoes/metodo-iago.md`. Mapa "Onde estão os shoppings" usa os tipos `shopping`, `outlet`,
+  `escritorios` e `residencial` (`TIPOS_UNIDADE` no app.js; título aceito em `pipeline/resumos.py`). NOI, FFO, SSS, SSR, ocupação e
+  EBITDA "ajustado" só como medida da empresa; capex e dívida dos textos calculados com as contas certas da DFC/balanço ("cálculo do site").
 - Visão do mercado (2026-11-15): múltiplos agregados com e sem Petrobras e Vale, excluindo prejuízos (P/L) e EBITDA negativo
   (EV/EBITDA); setores das holdings unificados; setores com menos de 3 empresas fora da tabela de setores; prêmio de risco só com histórico.
 
@@ -51,7 +56,13 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
 - Aba Negócio da TUPY3 como modelo (13/12/2026): Sobre a empresa (Trajetória), Negócio (mapa, receita por país, patentes), Plano
   de negócios, Principais clientes e Riscos e regulação, todos no ar (modelo completo). Demais empresas só pela skill IAgo.
 - Abas Management (Governança, Diretores e conselheiros, Remuneração) e Comentários (por período: Anual/Trimestral) da TUPY3 (13/12/2026)
-  (listas "Pessoas:" com currículo em janela pelo bloco "Currículos"); falta o comentário trimestral dos ITRs de 2026.
+  (listas "Pessoas:" com currículo em janela pelo bloco "Currículos"); trimestres de 2026 (apresentações enviadas à CVM) e quadro de promessas e entregas; atualizar a cada resultado.
+- Shoppings (13/12/2026): MULT3 e ALOS3 escritas, aguardando revisão do usuário para publicar; **IGTI3 fica para o próximo chat**
+  (FRE e apresentações do 2T26 e 3T26 já baixados no scratchpad desta sessão, que pode ter sido limpo; o ITR do 3T26 da Iguatemi não
+  estava no zip local).
+- Séries do site para shoppings: (a) capex sem "propriedades para investimento" (e "Aquisições de Ativo Não Circulante" na IGTI3);
+  (b) dívida bruta da ALOS3 zerada porque os empréstimos e debêntures estão em "outras obrigações" (2.01.05.02.05 e 2.02.02.02.07),
+  o que deixa dívida líquida, EV e EV/EBITDA errados. Ambos mexem em `series_empresa.py` (regera tudo; avisar antes).
 - **Projeto IAgo guardado** (secoes/acoes/metodo-iago.md, fim): skill que replica o modelo para ~80 empresas, um setor por vez,
   com profundidade por setor e no ritmo de aprendizado do usuário; não começar sem pedido.
 - Aba Negócio: texto completo do FRE (hoje trechos de 3.000 caracteres) e limpeza dos defeitos do PDF; seções novas (comentários dos diretores etc.); resumo por IA.

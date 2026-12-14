@@ -196,7 +196,7 @@ def negocio_de_md(md):
             resto = "\n".join(l for l in resto.splitlines() if not l.strip().lower().startswith("anos:"))
             bloco.update(tipo="segmentos", anos=[a.strip() for a in anos.split("|") if a.strip()],
                          linhas=[{"segmento": t[0], "valores": [int(v) for v in t[1:5]]} for t in tabela])
-        elif titulo == "Onde produz":
+        elif titulo in ("Onde produz", "Onde estão os shoppings"):  # mapa de unidades (fábricas, shoppings...)
             bloco.update(tipo="mapa", pontos=[{"pais": t[0], "cidade": t[1], "tipo": t[2], "lat": float(t[3]), "lon": float(t[4]),
                                                "situacao": t[5], "html": _inline(t[6])} for t in tabela])
         else:

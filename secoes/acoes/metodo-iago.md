@@ -151,6 +151,87 @@ superior esquerdo, um seletor Anual/Trimestral e uma lista única com os períod
 - Transcrição de teleconferência só se o usuário aprovar, como fonte da empresa e sinalizada.
 - **Leitura para o IAgo** (em todas as subseções de Management): alocação de capital, cumprir o que promete, alinhamento, estabilidade.
 
+## 5. Como executar (lições práticas da TUPY3) — registrado em 13/12/2026
+**Documentos (consultas à CVM só com autorização do usuário, poucas e espaçadas, avisando):**
+- Links já estão no site: `site/dados/eventos/{ID}.json` (ou o publicado `dados/eventos/{ID}.json`). Formulário de Referência:
+  categoria FRE, versão mais recente; apresentações: IPE "Apresentações a analistas" com o resultado de cada trimestre.
+- Salvar cada download numa pasta própria no scratchpad; extrair texto com pypdf (`--- pag N` separando páginas) e trabalhar sobre o
+  texto. Itens do FRE v11: 1 (negócio, 1.6 e 1.8 regulação), 2 (comentários dos diretores), 4 (riscos), 7 (administração; 7.3/7.4
+  currículos), 8 (remuneração), 6 (acionistas).
+- Números do quadro "Números" vêm do JSON publicado da empresa (`dados/empresas/{ID}.json`, séries `anual`/`trimestral`), os mesmos
+  das abas Resultados e Indicadores. Contas detalhadas da DRE/DFC (ex.: "Outras despesas", ajustes da DFC) estão nos zips já baixados
+  em `data/raw/` (`pipeline.cvm_lote.RAW_DIR`), sem consulta nova.
+
+**Arquivos e geração:**
+- Conteúdo em `conteudo/<pasta>/{ID}.md` (pastas: negocio, plano, clientes, riscos, governanca, diretores, remuneracao, comentarios;
+  trajetória em `conteudo/trajetorias/`). Cabeçalho: `# Título`, `Fonte: ...`, `Atualizado em: AAAA-MM-DD`; cada bloco começa com `## `.
+- Gerar: `python -X utf8 -c "from pipeline.resumos import gerar_negocios as g; g()"` → `site/dados/<pasta>_ia/{ID}.json`.
+- Tabelas: linha `Colunas: a | b | c` e linhas `- a | b | c`. Coluna vira numérica (alinhada à direita) só se TODAS as células forem
+  números: usar hífen comum "-" para negativos (nunca "−"), nada de palavras ("até", "cerca de") nas células numéricas; "p.p." é aceito.
+  Use "—" para vazio.
+- Listas de pessoas: bloco `Pessoas: Nome | Cargo | Desde`; currículos no bloco `## Currículos` (`### Nome`, `Formação:`,
+  `- período | empresa | cargo e feitos`, `Destaques:`). Sem CPF, data de nascimento ou idade.
+- Comentários: títulos "PERÍODO › Bloco" (3T26 › Resumo, 2025 › Números...), períodos do mais recente ao mais antigo.
+- Itálico com asterisco único NÃO aparece no site: usar aspas ("ajustado", "impairment"). Negrito `**...**` funciona.
+- Colunas de anos/períodos sempre do mais recente para o mais antigo (ex.: 2026 | 2025 | 2024 | 2023).
+
+**Conferência local (site `rv-mapp`, porta 8765):**
+- Testar numa aba nova do navegador (a aba "seed" é do usuário). Para pegar o app.js novo:
+  `await fetch('assets/app.js?v=__VERSAO__',{cache:'reload'}); location.reload()`.
+- Conferir: blocos aparecem, tabelas alinhadas sem estouro horizontal, links dos currículos abrem a janela.
+- `python -X utf8 -m pipeline.teste_telas` (rodar em segundo plano, ~4–5 min); os 17 avisos de gráficos do FRED são esperados.
+
+**Publicação (só com aprovação do usuário):** a pasta de trabalho fica num ramo com mudanças não publicadas de outros chats; nunca
+`git add`/`commit` direto. Montar o commit sobre `origin/main` com um índice temporário:
+1. `git fetch origin`; `export GIT_INDEX_FILE=<scratchpad>/idx`; `git read-tree origin/main`.
+2. Para cada arquivo: `h=$(python -c "<lê o arquivo e troca CRLF por LF>" arq | git hash-object -w --stdin)`;
+   `git update-index --add --cacheinfo 100644,$h,<caminho>`.
+3. Arquivos comuns com mudanças de outros chats (`site/assets/app.js`, skills): partir de `git show origin/main:<arquivo>` e aplicar só
+   a própria mudança por script (troca exata com `assert` de ocorrência única); conferir que a parte própria ficou igual à local.
+4. **No Git Bash, `git show origin/main:<caminho>` pode virar caminho do Windows e sair VAZIO**: usar `MSYS_NO_PATHCONV=1 git show ...`
+   e conferir `wc -l` do resultado antes de indexar (em 13/12/2026 a skill de Ações foi publicada vazia por isso e restaurada).
+5. `git diff --cached --stat origin/main` (conferir que só os arquivos esperados mudaram, sem apagar linhas a mais); `git write-tree`;
+   `git commit-tree <árvore> -p origin/main -m "..."` (mensagem termina com a linha de coautoria); `git push origin <commit>:refs/heads/main`.
+- Vão ao repositório só os `.md` de `conteudo/` (e código/método); os JSON de `site/dados/*_ia/` são gerados pelo pipeline no GitHub Actions.
+
+## 6. Setor: Shoppings (MULT3 e ALOS3 feitas em 13/12/2026; IGTI3 pendente)
+**Como o negócio funciona:** a empresa é dona (muitas vezes em condomínio com sócios) de shoppings e aluga lojas. O lojista paga o
+**maior entre um aluguel mínimo e uma porcentagem das vendas**, mais condomínio e fundo de promoção; para entrar, paga a **cessão de
+direito de uso** (luvas). Receitas complementares: **estacionamento**, serviços (administração para os sócios), **mídia** e
+**desenvolvimento imobiliário** (torres e residenciais no entorno, próprios como na Multiplan ou por incorporadoras parceiras como na
+Allos). Contratos de 5 anos regidos pelo art. 54 da Lei do Inquilinato (renovação compulsória e revisão do aluguel na Justiça).
+Sazonalidade: 4º trimestre forte (Natal, aluguel em dobro em dezembro).
+
+**Indicadores do setor (todos são medidas da empresa, citar como "segundo a empresa", nunca como número contábil):**
+- vendas dos lojistas e **SSS** (vendas nas mesmas lojas); **SSR** (aluguel nas mesmas lojas) e o índice de reajuste (IGP-M, IGP-DI
+  ou IPCA); **ocupação**; **custo de ocupação** (aluguel + encargos ÷ vendas); **inadimplência** líquida; **NOI** e margem NOI;
+  **FFO**; EBITDA "ajustado" (não usar no lugar do oficial); ABL própria e total; valor justo das propriedades e cap rate das vendas.
+- As apresentações comparam com trimestres **pro forma** e sem o aluguel linear, às vezes com recortes ("ex-Tijuca"): dizer isso no
+  texto, sem explicar o que a fonte não explica.
+
+**Onde estão os dados:** FRE 1.2 a 1.4 (portfólio, ABL, participação em cada shopping, concorrência), 1.5 (nenhum cliente passa de 10%),
+2.1 (receita por segmento, covenants, dívida), 2.10 (projetos de curto prazo, multiuso, metas ASG), 4.1 a 4.4 (riscos, processos acima
+de um valor de corte, às vezes sem totais agregados), 6 (acionistas e acordo de acionistas), 7 e 8 (como nas demais); apresentações
+trimestrais para os indicadores acima e para as entregas (expansões, inaugurações, vendas de participação).
+
+**Blocos extras da página:**
+- Mapa `## Onde estão os shoppings` (mesmo formato de "Onde produz"): `- BR | Nome (Cidade) | tipo | lat | lon | operando | texto`, com os
+  tipos `shopping`, `outlet`, `escritorios` e `residencial` (em `TIPOS_UNIDADE` do app.js). Coordenadas aproximadas pela cidade.
+- Negócio: tabela de comparação com os pares (shoppings, ABL própria, ABL total, participação média), "Como se forma o aluguel" e
+  "Desenvolvimento imobiliário no entorno".
+- Plano: tabela de **compras e vendas de participações** (data, shopping, fatia), como no formulário.
+- Comentários: notas sobre EBITDA oficial × ajustado quando a diferença for grande e a fonte não explicar.
+
+**Cuidados com os números do site neste setor:**
+- **Capex:** a série automática só soma imobilizado e intangível; nos shoppings, o investimento está em **propriedades para
+  investimento** (linhas "Aquisição/Pagamentos para aquisição de propriedades para investimento" da DFC; na Iguatemi, "Aquisições de
+  Ativo Não Circulante"). Nos textos, somar as três linhas da DFC como "cálculo do site" (pendência do site: incluir na série).
+- **Dívida:** a Allos registra empréstimos, financiamentos e debêntures em **"outras obrigações"** (2.01.05.02.05 e 2.02.02.02.07); a
+  série de dívida bruta do site sai zerada e a dívida líquida e o EV saem errados (pendência do site). Nos textos, calcular com as
+  contas certas e avisar.
+- Conferir item a item o que não está no formulário nem nas apresentações (ex.: causas de variações, origem de executivos): na Allos,
+  várias frases "óbvias" do setor não estavam nas fontes e foram retiradas.
+
 ## Próximas etapas do método (a definir com o usuário)
 - Management: atualizar os trimestres a cada resultado novo (parte 4d).
 - Qualidade dos números (margens, retorno, endividamento, geração de caixa ao longo do tempo).

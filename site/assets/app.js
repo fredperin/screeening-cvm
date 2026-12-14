@@ -2856,6 +2856,8 @@ function tabelaSegmentos(b) {
 const TIPOS_UNIDADE = {
   fundicao: ["Fundição", "circle"], motores: ["Motores, montagem e equipamentos", "rect"], distribuicao: ["Centro de distribuição", "diamond"],
   bioplanta: ["Bioplanta", "triangle"], comercial: ["Escritório comercial", "pin"],
+  shopping: ["Shopping center", "circle"], outlet: ["Outlet", "diamond"], escritorios: ["Torre de escritórios", "rect"],
+  residencial: ["Projeto residencial", "triangle"],
 };
 // Mesmo símbolo do mapa, em SVG, para a legenda e a lista
 function simboloUnidade(tipo, vazio) {
