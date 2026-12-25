@@ -35,3 +35,9 @@ A rotina agendada não conseguiu avançar IGTI3 e KLBN3: nesta execução em nuv
 (curl/python voltam com 403 do proxy) e o pacote do FRE é um ZIP com XML, que o WebFetch não abre.
 Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então nada foi escrito.
 Para destravar: liberar os dois domínios em claude.ai › Configurações › Capacidades (domínios permitidos).
+
+Reconferido em 25/12/2026 (segunda execução agendada do dia): o bloqueio continua igual. O shell volta
+403 do proxy para `dados.cvm.gov.br` e `www.rad.cvm.gov.br`; por WebFetch a pasta
+`dados/CIA_ABERTA/DOC/FRE/DADOS/` só oferece arquivos `.zip` (um por ano, de 2010 a 2026), que o WebFetch
+não descompacta, e não há no RAD uma URL direta de leitura do FRE que dispense a consulta por formulário.
+Enquanto os dois domínios não forem liberados, a fila não anda: nenhuma empresa nova foi escrita.
