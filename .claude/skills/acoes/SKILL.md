@@ -63,6 +63,13 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
 - Séries do site para shoppings: (a) capex sem "propriedades para investimento" (e "Aquisições de Ativo Não Circulante" na IGTI3);
   (b) dívida bruta da ALOS3 zerada porque os empréstimos e debêntures estão em "outras obrigações" (2.01.05.02.05 e 2.02.02.02.07),
   o que deixa dívida líquida, EV e EV/EBITDA errados. Ambos mexem em `series_empresa.py` (regera tudo; avisar antes).
+- **Fila do método IAgo** (25/12/2026): ordem das empresas em `secoes/acoes/fila-iago.md` (feitas: TUPY3, MULT3, ALOS3;
+  na fila: IGTI3, KLBN3/KLBN11, SUZB3, RANI3, TGMA3, FIQE3 e depois petróleo e mineração). O nome do arquivo de `conteudo/`
+  é o **id do site** (primeiro ticker da linha do CSV): Klabin é `KLBN3.md`, não KLBN11.
+- **Rotina agendada de conteúdo bloqueada por rede** (25/12/2026): na execução em nuvem o shell não alcança
+  `dados.cvm.gov.br` nem `www.rad.cvm.gov.br` (403 do proxy) e o pacote do FRE é ZIP com XML, que o WebFetch não abre;
+  a consulta do RAD é formulário com POST, então também não dá para achar o documento atual por WebFetch. Sem FRE, a rotina
+  não escreve nada (nada de dado inventado). Liberar os dois domínios em claude.ai › Configurações › Capacidades.
 - **Projeto IAgo guardado** (secoes/acoes/metodo-iago.md, fim): skill que replica o modelo para ~80 empresas, um setor por vez,
   com profundidade por setor e no ritmo de aprendizado do usuário; não começar sem pedido.
 - Aba Negócio: texto completo do FRE (hoje trechos de 3.000 caracteres) e limpeza dos defeitos do PDF; seções novas (comentários dos diretores etc.); resumo por IA.
