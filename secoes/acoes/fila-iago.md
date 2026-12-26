@@ -29,15 +29,28 @@ Registrar em `secoes/acoes/metodo-iago.md` a parte do setor (como o negócio gan
 próprios, onde os dados aparecem no FRE/ITR, riscos e regulação, blocos extras da página), como já foi
 feito na parte "6. Setor: Shoppings".
 
-## Impedimento registrado em 25/12/2026
-A rotina agendada não conseguiu avançar IGTI3 e KLBN3: nesta execução em nuvem os domínios
-`dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos do shell
-(curl/python voltam com 403 do proxy) e o pacote do FRE é um ZIP com XML, que o WebFetch não abre.
-Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então nada foi escrito.
-Para destravar: liberar os dois domínios em claude.ai › Configurações › Capacidades (domínios permitidos).
+## Impedimento de rede (registrado em 25/12/2026, reconferido em 26/12/2026)
 
-Reconferido em 25/12/2026 (segunda execução agendada do dia): o bloqueio continua igual. O shell volta
-403 do proxy para `dados.cvm.gov.br` e `www.rad.cvm.gov.br`; por WebFetch a pasta
-`dados/CIA_ABERTA/DOC/FRE/DADOS/` só oferece arquivos `.zip` (um por ano, de 2010 a 2026), que o WebFetch
-não descompacta, e não há no RAD uma URL direta de leitura do FRE que dispense a consulta por formulário.
-Enquanto os dois domínios não forem liberados, a fila não anda: nenhuma empresa nova foi escrita.
+A rotina agendada não consegue avançar a fila (IGTI3 e KLBN3 são as próximas) porque nesta execução em
+nuvem os domínios `dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos.
+Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então nada foi escrito
+em nenhuma das três execuções (duas em 25/12/2026 e uma em 26/12/2026).
+
+Os três caminhos testados e o que cada um deu:
+
+- **Shell (curl/python):** 403 do proxy para os dois domínios ("this session's network settings don't
+  allow this host"). É o caminho que `pipeline/ficha.py` e `pipeline/fre_textos.py` usam.
+- **Dados abertos por WebFetch:** a pasta `dados/CIA_ABERTA/DOC/FRE/DADOS/` só oferece 17 arquivos
+  `.zip` (um por ano, de 2010 a 2026), nenhum `.csv` ou `.txt`. O WebFetch não descompacta ZIP, e dentro
+  do pacote cada seção de texto ainda vem como PDF embutido num XML.
+- **RAD por WebFetch:** a página de leitura do FRE (`frmGerenciaPaginaFRE.aspx`) traz só o sumário dos
+  itens 1 a 13 e os metadados do protocolo — o texto das seções não aparece nela. E não há como descobrir
+  o `NumeroSequencialDocumento` certo de cada empresa sem enviar o formulário de consulta (POST), que o
+  WebFetch não faz; os números que aparecem em busca são de outras empresas.
+
+**Para destravar:** liberar `dados.cvm.gov.br` e `www.rad.cvm.gov.br` em
+claude.ai › Configurações › Capacidades (domínios permitidos). Com o shell liberado, o caminho normal do
+projeto (baixar o ZIP do ano e extrair o XML) volta a funcionar e a fila anda sozinha.
+
+Enquanto isso, cada execução agendada só reconfere o bloqueio e não escreve nada. Vale considerar pausar
+a rotina até a liberação, para não gastar execuções à toa.
