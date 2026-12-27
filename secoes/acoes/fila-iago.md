@@ -29,12 +29,12 @@ Registrar em `secoes/acoes/metodo-iago.md` a parte do setor (como o negócio gan
 próprios, onde os dados aparecem no FRE/ITR, riscos e regulação, blocos extras da página), como já foi
 feito na parte "6. Setor: Shoppings".
 
-## Impedimento de rede (registrado em 25/12/2026, reconferido pela última vez em 27/12/2026 — cinco execuções)
+## Impedimento de rede (registrado em 25/12/2026, reconferido pela última vez em 27/12/2026 — seis execuções)
 
 A rotina agendada não consegue avançar a fila (IGTI3 e KLBN3 são as próximas) porque nesta execução em
 nuvem os domínios `dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos.
 Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então nada foi escrito
-em nenhuma das cinco execuções (duas em 25/12/2026, duas em 26/12/2026 e uma em 27/12/2026).
+em nenhuma das seis execuções (duas em 25/12/2026, duas em 26/12/2026 e duas em 27/12/2026).
 
 Os três caminhos testados e o que cada um deu:
 
@@ -62,3 +62,9 @@ recebeu de novo 403 do proxy para os dois domínios.
 
 Enquanto isso, cada execução agendada só reconfere o bloqueio e não escreve nada. **Recomendação: pausar a
 rotina até a liberação dos domínios**, para não gastar execuções à toa.
+
+Na sexta execução (27/12/2026, 16h) o bloqueio continua, e agora pelos dois caminhos ao mesmo tempo: o
+shell recebeu de novo 403 do proxy em `dados.cvm.gov.br`, e o WebFetch para essa mesma URL foi recusado
+por falta de autorização do usuário (`PROVENANCE_REQUIRED`) — como ninguém acompanha a execução agendada,
+o pedido expirou sem resposta. A busca na web por um endereço de leitura do FRE da Iguatemi também não
+devolveu nenhum link do RAD que pudesse ser aberto no lugar. Nada foi escrito.
