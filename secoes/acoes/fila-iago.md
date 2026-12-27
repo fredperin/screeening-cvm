@@ -29,12 +29,12 @@ Registrar em `secoes/acoes/metodo-iago.md` a parte do setor (como o negócio gan
 próprios, onde os dados aparecem no FRE/ITR, riscos e regulação, blocos extras da página), como já foi
 feito na parte "6. Setor: Shoppings".
 
-## Impedimento de rede (registrado em 25/12/2026, reconferido em 26/12/2026 — quatro execuções)
+## Impedimento de rede (registrado em 25/12/2026, reconferido pela última vez em 27/12/2026 — cinco execuções)
 
 A rotina agendada não consegue avançar a fila (IGTI3 e KLBN3 são as próximas) porque nesta execução em
 nuvem os domínios `dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos.
 Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então nada foi escrito
-em nenhuma das quatro execuções (duas em 25/12/2026 e duas em 26/12/2026).
+em nenhuma das cinco execuções (duas em 25/12/2026, duas em 26/12/2026 e uma em 27/12/2026).
 
 Os três caminhos testados e o que cada um deu:
 
@@ -55,6 +55,10 @@ projeto (baixar o ZIP do ano e extrair o XML) volta a funcionar e a fila anda so
 Na quarta execução (26/12/2026, 16h) surgiu um impedimento a mais: o WebFetch, que antes pelo menos abria
 a pasta de dados abertos, passou a exigir autorização do usuário para a URL da CVM. Como a execução é
 agendada e ninguém está acompanhando, o pedido expirou sem resposta e nem esse caminho ficou disponível.
+
+Na quinta execução (27/12/2026, 10h) o WebFetch voltou a abrir a pasta de dados abertos, mas o conteúdo
+segue sendo só os 17 `.zip` — ou seja, não muda nada: continua sem caminho para o texto do FRE. O shell
+recebeu de novo 403 do proxy para os dois domínios.
 
 Enquanto isso, cada execução agendada só reconfere o bloqueio e não escreve nada. **Recomendação: pausar a
 rotina até a liberação dos domínios**, para não gastar execuções à toa.
