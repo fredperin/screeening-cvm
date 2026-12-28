@@ -70,6 +70,8 @@ Leia também `CLAUDE.md` (regras gerais) e, quando o assunto for o tema, `secoes
   `dados.cvm.gov.br` nem `www.rad.cvm.gov.br` (403 do proxy) e o pacote do FRE é ZIP com XML, que o WebFetch não abre;
   a consulta do RAD é formulário com POST, então também não dá para achar o documento atual por WebFetch. Sem FRE, a rotina
   não escreve nada (nada de dado inventado). Liberar os dois domínios em claude.ai › Configurações › Capacidades.
+  Reconferido em 28/12/2026: sete execuções seguidas sem escrever nada, pelos dois caminhos (shell com 403 e WebFetch
+  pedindo autorização que ninguém responde). **Recomendação: pausar a rotina até a liberação.**
 - **Projeto IAgo guardado** (secoes/acoes/metodo-iago.md, fim): skill que replica o modelo para ~80 empresas, um setor por vez,
   com profundidade por setor e no ritmo de aprendizado do usuário; não começar sem pedido.
 - Aba Negócio: texto completo do FRE (hoje trechos de 3.000 caracteres) e limpeza dos defeitos do PDF; seções novas (comentários dos diretores etc.); resumo por IA.
