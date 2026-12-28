@@ -29,13 +29,13 @@ Registrar em `secoes/acoes/metodo-iago.md` a parte do setor (como o negócio gan
 próprios, onde os dados aparecem no FRE/ITR, riscos e regulação, blocos extras da página), como já foi
 feito na parte "6. Setor: Shoppings".
 
-## Impedimento de rede (registrado em 25/12/2026, reconferido em 28/12/2026 — sete execuções)
+## Impedimento de rede (registrado em 25/12/2026, reconferido em 28/12/2026 — oito execuções)
 
 A rotina agendada não consegue avançar a fila (IGTI3 e KLBN3 são as próximas) porque nestas execuções em
 nuvem os domínios `dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos.
 Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então **nada foi escrito
-em nenhuma das sete execuções** (duas em 25/12/2026, duas em 26/12/2026, duas em 27/12/2026 e uma em
-28/12/2026, às 10h).
+em nenhuma das oito execuções** (duas em 25/12/2026, duas em 26/12/2026, duas em 27/12/2026 e duas em
+28/12/2026, às 10h e às 16h).
 
 Os três caminhos testados e o que cada um deu:
 
