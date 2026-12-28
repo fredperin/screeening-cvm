@@ -1259,9 +1259,12 @@ def gerar():
     for t, s in negocios.items():
         if s["negocios"] > 0 and (s["isin"] not in por_isin or s["liquidez"] > negocios[por_isin[s["isin"]]]["liquidez"]):
             por_isin[s["isin"]] = t
+    # fundos negociados na B3 que a administradora informa errado à CVM (bolsa = N, ISIN incompleto): lista conferida caso a caso
+    inclusoes = carregar_setores().get("inclusoes") or {}
     universo, fora = [], {"sem_bolsa": 0, "informe_antigo": 0, "pouco_imovel": 0, "sem_imovel_pronto": 0, "sem_negocio": 0}
     for cnpj, c in cad.iterrows():
-        if c.get("Mercado_Negociacao_Bolsa") != "S":
+        inc = inclusoes.get(cnpj)
+        if c.get("Mercado_Negociacao_Bolsa") != "S" and not inc:
             fora["sem_bolsa"] += 1
             continue
         if cnpj not in comp_ult.index or comp_ult.loc[cnpj, "Data_Referencia"] < limite_informe:
@@ -1276,6 +1279,8 @@ def gerar():
             fora["sem_imovel_pronto"] += 1
             continue
         ticker = por_isin.get(c.get("Codigo_ISIN")) if negocios else tickers_anteriores.get(cnpj)
+        if not ticker and inc and negocios:
+            ticker = por_isin.get(inc["isin_b3"])
         if not ticker:
             fora["sem_negocio"] += 1
             continue
@@ -1462,6 +1467,9 @@ def montar_fundo(cnpj, ticker, c, mandato_tri, cm, a, im, inq, neg, yh, oficial,
     ult_rend = rendimentos[-1] if rendimentos else None
     t = tri[-1] if tri else {}
     avisos = checar_fundo(imoveis, mensal)
+    inc = ((cfg_setores or {}).get("inclusoes") or {}).get(cnpj)
+    if inc:
+        avisos.append({"tipo": "cadastro_bolsa", "texto": inc["aviso"]})
     cotas = mensal["cotas"][u] if u >= 0 else None
     cadastro = {"nome": _texto(c.get("Nome_Fundo_Classe")), "ticker": ticker, "cnpj": cnpj, "isin": _texto(c.get("Codigo_ISIN")),
                 "administrador": _texto(c.get("Nome_Administrador")), "cnpj_administrador": _texto(c.get("CNPJ_Administrador")),

@@ -986,15 +986,15 @@ window.EXPLICATIVOS = {
   },
   fii_planilhao: {
     titulo: "Planilhão de FIIs de tijolo",
-    html: `<ul><li><b>Preço</b>: último fechamento no arquivo oficial de cotações da B3 (COTAHIST, mercado à vista).</li>
+    html: `<p><b>Filtros</b>: patrimônio líquido e liquidez mínimos (a tela abre em R$ 350 milhões e R$ 1 milhão por pregão), segmento e gestora. Só mudam o que aparece
+      na lista: as medianas dos setores continuam com todos os fundos.</p>
+      <ul><li><b>Preço</b>: último fechamento no arquivo oficial de cotações da B3 (COTAHIST, mercado à vista).</li>
       <li><b>P/VP</b>: preço ÷ valor patrimonial da cota do último informe mensal à CVM.</li>
       <li><b>DY 12m</b>: rendimentos por cota com data-com nos últimos 12 meses ÷ preço. Os rendimentos vêm dos avisos estruturados do Fundos.NET;
         enquanto os avisos de 12 meses não foram todos lidos, os mais antigos vêm da Yahoo (a página do fundo diz a fonte).</li>
-      <li><b>Último rendimento</b>: valor por cota do aviso mais recente.</li>
-      <li><b>Patrimônio e cotistas</b>: último informe mensal à CVM.</li>
+      <li><b>Patrimônio</b>: último informe mensal à CVM. <b>Gestora</b>: informe anual à CVM.</li>
       <li><b>Liquidez/dia</b>: volume financeiro negociado nos últimos 21 pregões ÷ 21.</li>
-      <li><b>Vacância física</b>: área vaga ÷ área total dos imóveis prontos para renda. <b>Inadimplência</b>: média dos imóveis ponderada pela participação de
-        cada um na receita. Ambas do último informe trimestral à CVM.</li></ul>
+      <li><b>Vacância física</b>: área vaga ÷ área total dos imóveis prontos para renda. Do último informe trimestral à CVM.</li></ul>
       <p>⚠ = valor como informado, mas com inconsistência apontada pela verificação automática (veja a página do fundo).</p>`,
   },
   fii_cadastro: {
@@ -1148,7 +1148,12 @@ window.EXPLICATIVOS = {
       <li>Frações da planilha aparecem em %. Cálculos do site estão marcados: NOI de 12 meses (soma dos 12 últimos meses), NOI na participação (× participação) e
         cap rate do laudo (NOI caixa de 12 meses ÷ laudo mais recente, ambos de 100% do ativo).</li>
       <li>O demonstrativo gerencial da gestora não é auditado e fica separado das demonstrações financeiras auditadas; as fontes não são comparadas entre si.</li>
-      <li>SSS e SSR comparados com o IPCA acumulado em 12 meses (IBGE): mostra se o aluguel dos mesmos espaços acompanha a inflação.</li></ul>
+      <li>SSS e SSR comparados com o IPCA acumulado em 12 meses (IBGE): mostra se o aluguel dos mesmos espaços acompanha a inflação.</li>
+      <li>Carteira = linha "Total" da planilha (na participação do fundo); página do ativo = o shopping a 100%. Trimestral e anual = soma dos meses; no ano corrente,
+        incompleto, o anual usa os últimos 12 meses (LTM); por m² = valor do período ÷ área média dos meses (ABL própria na carteira, ABL total no ativo). SSR e SSS
+        "12 meses acumulados" = média das 12 variações mensais ano contra ano. Cálculos do site.</li>
+      <li>O "aluguel" que o fundo informa à CVM no informe trimestral corresponde, na prática, ao NOI caixa repassado pelos shoppings (não à soma das receitas dos
+        shoppings); as duas fontes diferem em datas e ajustes e não são comparadas no site.</li></ul>
       <p class="sub">Fonte: planilha de fundamentos da gestora (data-base no título de cada quadro) e IBGE (IPCA); cálculos do site indicados acima.</p>`,
   },
   fii_resultado_origem: {

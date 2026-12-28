@@ -162,6 +162,12 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   **NOI por m²** (pedido de 2026-11-29, comparar períodos com números diferentes de ativos): pela CVM = (aluguel caixa + outras dos imóveis) de
   4 trimestres ÷ área média (Indicadores operacionais e Carteira); com planilha da gestora = NOI caixa 12m na participação ÷ ABL própria média de
   12 meses (substitui a conta da CVM, que nos shoppings mistura área total com receita da participação: VISC11 R$ 245 × R$ 1.279).
+  **Carteira × ativo (pedido de 2026-11-29):** na Visão geral, gráficos da carteira ponderada (linha "Total" da planilha) e, na página do ativo,
+  os mesmos gráficos a 100% (`graficosGestora`): NOI com seletor NOI ou NOI/m² e mensal/trimestral/anual, SSR × IPCA, vendas com seletor
+  vendas ou vendas/m² e período, SSS × IPCA, ocupação e inadimplência; a tabela da carteira total saiu. Ano corrente no anual = LTM
+  (últimos 12 meses); SSR e SSS com opção "12 meses acumulados" (média das 12 variações mensais, cálculo do site). Diagnóstico no chat (não vai ao site):
+  o aluguel pelo caixa do informe trimestral do VISC11 acompanha o NOI caixa da planilha (2021–2025: 1% a 3% abaixo por ano; trimestres de
+  −8% a +6%, maiores em mudanças de carteira), não a soma das receitas dos shoppings.
   Vencimento dos contratos na Visão geral agrupado por ano (faixas de 3 meses somadas pelo ano em que terminam; último ano "até mês" e
   "mês/aa em diante"). Valuation = **sempre nominal** (pedido do usuário), tabela de 6 linhas com o
   IPCA esperado do Focus; gráfico, sensibilidade e dispersão do setor. Demonstrativos = **informe trimestral estruturado da CVM**
@@ -170,6 +176,13 @@ Leia também `CLAUDE.md` (regras gerais) e `secoes/fiis/plano-fiis.md` (plano, f
   filtro de ano e mês de entrega. Acompanhamento padronizado fica para depois (usuário vai estruturar).
 - **Rendimentos oficiais:** os avisos estruturados do Fundos.NET passam a ser lidos desde 2016 (`INICIO_AVISOS`), 700 por execução, dos mais
   recentes para os antigos (10.550 avisos ativos; 1.653 já em cache em 29/11/2026); a Yahoo só antes do primeiro aviso lido.
+- **Planilhão (pedido de 2026-12-27):** só as colunas Fundo, Segmento, Gestora, Preço, Patrimônio, P/VP, Liquidez, DY 12m e Vacância, centralizadas.
+  Filtros de PL mínimo e liquidez mínima (`CORTE_FII` em `app.js`; abre em R$ 350 mi e R$ 1 mi/dia), segmento e gestora; a busca por texto ignora
+  os mínimos. Só a exibição muda: dados e medianas seguem com todos. RBRP11 fica fora do padrão pela liquidez (R$ 0,52 mi/dia em nov/26).
+- **FATN11 incluído (pedido de 2026-12-27):** `inclusoes` em `secoes/fiis/setores.json` (CNPJ → ticker, `isin_b3`, aviso) deixa entrar fundo negociado
+  na B3 que a administradora informa errado à CVM (bolsa = N, ISIN incompleto); os demais filtros seguem valendo e a página mostra o aviso.
+  Lista caso a caso: os outros candidatos dos Pendentes só entram com pedido. Limite conhecido: o FATN11 informa 158 conjuntos comerciais com
+  nomes repetidos (ex.: "Brasílio Machado"), e o histórico por imóvel, ligado pelo nome, mistura as unidades.
 - Fonte alternativa para gestor, auditor e custodiante: cadastro de fundos da CVM (`dados/FI/CAD/DADOS/registro_fundo_classe.zip`;
   gestor em `registro_fundo`, auditor e custodiante em `registro_classe`); gestor só em 107 de 123 classes, por isso ficou o informe anual.
 - Dados novos do trimestral da CVM no pipeline: `resultado_contabil_financeiro` (receita de aluguel, resultado, rendimentos declarados — estes vêm

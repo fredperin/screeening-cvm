@@ -6,7 +6,8 @@
   ],
   "atribuicoes": {
     "HGLG11": "Logística",
-    "VISC11": "Shoppings"
+    "VISC11": "Shoppings",
+    "FATN11": "Lajes corporativas"
   },
   "segmento_cvm": {
     "Logística": "Logística",
@@ -16,6 +17,13 @@
     "Hospital": "Renda urbana",
     "Hotel": "Hotéis",
     "Residencial": "Residencial"
+  },
+  "inclusoes": {
+    "30.567.216/0001-02": {
+      "ticker": "FATN11",
+      "isin_b3": "BRFATNCTF000",
+      "aviso": "A administradora informa à CVM que o fundo não é negociado em bolsa e traz o ISIN incompleto (BRFATNCTF), mas as cotas FATN11 são negociadas na B3 (arquivo oficial de cotações). O fundo foi incluído pela cotação da B3; os números seguem como informados à CVM."
+    }
   },
   "limites_sinais": {
     "_sobre": "Limites dos sinais automáticos do Resumo do fundo (todos os setores); cada setor pode trocar algum em setores → limites_sinais. Mantidos pela skill fiis.",
