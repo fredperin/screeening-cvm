@@ -29,13 +29,13 @@ Registrar em `secoes/acoes/metodo-iago.md` a parte do setor (como o negócio gan
 próprios, onde os dados aparecem no FRE/ITR, riscos e regulação, blocos extras da página), como já foi
 feito na parte "6. Setor: Shoppings".
 
-## Impedimento de rede (registrado em 25/12/2026, reconferido em 29/12/2026 — nove execuções)
+## Impedimento de rede (registrado em 25/12/2026, reconferido em 29/12/2026 — dez execuções)
 
 A rotina agendada não consegue avançar a fila (IGTI3 e KLBN3 são as próximas) porque nestas execuções em
 nuvem os domínios `dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos.
 Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então **nada foi escrito
-em nenhuma das nove execuções** (duas em 25/12/2026, duas em 26/12/2026, duas em 27/12/2026, duas em
-28/12/2026 e uma em 29/12/2026, às 10h e às 16h).
+em nenhuma das dez execuções** (duas em 25/12/2026, duas em 26/12/2026, duas em 27/12/2026, duas em
+28/12/2026 e duas em 29/12/2026, às 10h e às 16h).
 
 Os três caminhos testados e o que cada um deu:
 
@@ -49,6 +49,10 @@ Os três caminhos testados e o que cada um deu:
   ninguém acompanha a execução agendada, o pedido expira sem resposta.
 - **WebFetch do RAD em 29/12/2026:** devolveu `PROVENANCE_REQUIRED` — o pedido de autorização da URL
   expirou sem resposta, como esperado numa execução sem ninguém acompanhando.
+- **Link vindo da busca (10ª execução, 29/12/2026 às 16h):** a página do recurso FRE 2026 em
+  `dados.cvm.gov.br` abriu por WebFetch (link devolvido pela busca não pede autorização), mas confirma
+  que o único arquivo oferecido é `fre_cia_aberta_2026.zip` — nenhum `.csv` ou `.txt`. Como o WebFetch
+  não descompacta e o shell segue recusado no proxy, o caminho continua fechado.
 - **RAD por WebFetch:** a página de leitura do FRE (`frmGerenciaPaginaFRE.aspx`) traz só o sumário dos
   itens 1 a 13 e os metadados do protocolo — o texto das seções não aparece nela. E não há como descobrir
   o `NumeroSequencialDocumento` certo de cada empresa sem enviar o formulário de consulta (POST), que o
