@@ -29,13 +29,13 @@ Registrar em `secoes/acoes/metodo-iago.md` a parte do setor (como o negócio gan
 próprios, onde os dados aparecem no FRE/ITR, riscos e regulação, blocos extras da página), como já foi
 feito na parte "6. Setor: Shoppings".
 
-## Impedimento de rede (registrado em 25/12/2026, reconferido em 30/12/2026 — doze execuções)
+## Impedimento de rede (registrado em 25/12/2026, reconferido em 31/12/2026 — treze execuções)
 
 A rotina agendada não consegue avançar a fila (IGTI3 e KLBN3 são as próximas) porque nestas execuções em
 nuvem os domínios `dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos.
 Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então **nada foi escrito
-em nenhuma das doze execuções** (duas em 25/12/2026, duas em 26/12/2026, duas em 27/12/2026, duas em
-28/12/2026, duas em 29/12/2026 e duas em 30/12/2026, às 10h e às 16h).
+em nenhuma das treze execuções** (duas em 25/12/2026, duas em 26/12/2026, duas em 27/12/2026, duas em
+28/12/2026, duas em 29/12/2026, duas em 30/12/2026 e uma em 31/12/2026, às 10h e às 16h).
 
 Os três caminhos testados e o que cada um deu:
 
@@ -69,3 +69,7 @@ e `PROVENANCE_REQUIRED` sem ninguém para autorizar).
 
 **Recomendação (repetida desde a quinta execução): pausar a rotina agendada até a liberação dos
 domínios.** Cada execução só reconfere o mesmo bloqueio, não escreve nada e gasta uma execução à toa.
+
+- **13ª execução (31/12/2026, 10h):** WebFetch do RAD devolveu `PROVENANCE_REQUIRED` de novo (pedido de
+  autorização expirou sem resposta). Também se conferiu que o repositório não guarda nenhum texto de FRE
+  em cache (`data/` só tem o screening), então não há fonte local que substitua a CVM. Nada escrito.
