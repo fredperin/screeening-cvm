@@ -29,13 +29,12 @@ Registrar em `secoes/acoes/metodo-iago.md` a parte do setor (como o negócio gan
 próprios, onde os dados aparecem no FRE/ITR, riscos e regulação, blocos extras da página), como já foi
 feito na parte "6. Setor: Shoppings".
 
-## Impedimento de rede (registrado em 25/12/2026, reconferido em 31/12/2026 — treze execuções)
+## Impedimento de rede (registrado em 25/12/2026, reconferido em 31/12/2026 — catorze execuções)
 
 A rotina agendada não consegue avançar a fila (IGTI3 e KLBN3 são as próximas) porque nestas execuções em
 nuvem os domínios `dados.cvm.gov.br` e `www.rad.cvm.gov.br` estão fora da lista de domínios permitidos.
 Sem o Formulário de Referência não há como escrever o conteúdo sem inventar dado, então **nada foi escrito
-em nenhuma das treze execuções** (duas em 25/12/2026, duas em 26/12/2026, duas em 27/12/2026, duas em
-28/12/2026, duas em 29/12/2026, duas em 30/12/2026 e uma em 31/12/2026, às 10h e às 16h).
+em nenhuma das catorze execuções** (duas por dia, de 25/12/2026 a 31/12/2026, às 10h e às 16h).
 
 Os três caminhos testados e o que cada um deu:
 
@@ -73,3 +72,8 @@ domínios.** Cada execução só reconfere o mesmo bloqueio, não escreve nada e
 - **13ª execução (31/12/2026, 10h):** WebFetch do RAD devolveu `PROVENANCE_REQUIRED` de novo (pedido de
   autorização expirou sem resposta). Também se conferiu que o repositório não guarda nenhum texto de FRE
   em cache (`data/` só tem o screening), então não há fonte local que substitua a CVM. Nada escrito.
+- **14ª execução (31/12/2026, 16h):** só a conferência do shell, para não repetir caminho já descartado:
+  os dois domínios seguem com 403 do proxy (`connect_rejected`, "this session's network settings don't
+  allow this host"). O `/root/.ccr/README.md` classifica isso como negação de política, que não deve ser
+  repetida. Nada escrito. A fila continua intacta: 6 empresas nomeadas (IGTI3, KLBN3, SUZB3, RANI3,
+  TGMA3, FIQE3) mais os setores de petróleo e mineração.
