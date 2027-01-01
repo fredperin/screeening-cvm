@@ -77,3 +77,5 @@ domínios.** Cada execução só reconfere o mesmo bloqueio, não escreve nada e
   allow this host"). O `/root/.ccr/README.md` classifica isso como negação de política, que não deve ser
   repetida. Nada escrito. A fila continua intacta: 6 empresas nomeadas (IGTI3, KLBN3, SUZB3, RANI3,
   TGMA3, FIQE3) mais os setores de petróleo e mineração.
+- **15ª execução (01/01/2027, 10h):** shell com 403 nos dois domínios e WebFetch do RAD com
+  `PROVENANCE_REQUIRED` outra vez. Nada escrito. Sem mudança desde 25/12/2026; a fila segue intacta.
