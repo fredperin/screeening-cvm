@@ -79,3 +79,8 @@ domínios.** Cada execução só reconfere o mesmo bloqueio, não escreve nada e
   TGMA3, FIQE3) mais os setores de petróleo e mineração.
 - **15ª execução (01/01/2027, 10h):** shell com 403 nos dois domínios e WebFetch do RAD com
   `PROVENANCE_REQUIRED` outra vez. Nada escrito. Sem mudança desde 25/12/2026; a fila segue intacta.
+- **16ª execução (01/01/2027, 16h):** shell com 403 do proxy nos dois domínios e WebFetch de
+  `dados.cvm.gov.br` com `PROVENANCE_REQUIRED` (pedido de autorização expirou sem resposta, como em toda
+  execução sem ninguém acompanhando). Nada escrito. Oito dias seguidos de bloqueio, de 25/12/2026 a
+  01/01/2027; a fila segue intacta com 6 empresas nomeadas mais petróleo e mineração. A recomendação de
+  pausar a rotina até a liberação dos domínios continua de pé.
