@@ -89,3 +89,9 @@ domínios.** Cada execução só reconfere o mesmo bloqueio, não escreve nada e
   (`connect_rejected`). Nada escrito. Nove dias seguidos de bloqueio, de 25/12/2026 a 02/01/2027; a fila
   segue intacta com 6 empresas nomeadas (IGTI3, KLBN3, SUZB3, RANI3, TGMA3, FIQE3) mais os setores de
   petróleo e mineração. A recomendação de pausar a rotina até a liberação dos domínios continua de pé.
+- **18ª execução (02/01/2027, 16h):** mesmo bloqueio. WebFetch do RAD devolveu `PROVENANCE_REQUIRED`
+  (pedido de autorização expirou sem resposta) e o shell segue com 403 do proxy nos dois domínios
+  (`connect_rejected`, "this session's network settings don't allow this host"). Nada escrito. Dez dias
+  seguidos de bloqueio, de 25/12/2026 a 02/01/2027, em 18 execuções; a fila segue intacta com 6 empresas
+  nomeadas (IGTI3, KLBN3, SUZB3, RANI3, TGMA3, FIQE3) mais os setores de petróleo e mineração. A
+  recomendação de pausar a rotina agendada até a liberação dos domínios continua de pé.
